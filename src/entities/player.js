@@ -78,7 +78,7 @@ export function createPlayer(index, spawn, input) {
   let puddleColorOverride = null;
   // A fast straight-line dash (the sword's ability): runs to its end point,
   // then calls onEnd (the strike, or the wall crash).
-  const dash = { x: 0, z: 0, timeLeft: 0, speed: 0, onEnd: null };
+  const dash = { x: 0, z: 0, timeLeft: 0, speed: 0, onEnd: null, steer: false };
 
   // Walking in from the gates at the start of a round.
   const home = new THREE.Vector3(spawn.x, 0, spawn.z);
@@ -370,7 +370,7 @@ export function createPlayer(index, spawn, input) {
   }
 
   // Fast straight-line dash. onEnd runs when it finishes (strike or crash).
-  function startDash(direction, distance, speed, onEnd) {
+  function startDash(direction, distance, speed, onEnd, options = {}) {
     if (ko || dash.timeLeft > 0 || slide.timeLeft > 0 || !canAct(effects)) return false;
     const length = Math.hypot(direction.x, direction.z) || 1;
     dash.x = direction.x / length;
@@ -378,6 +378,8 @@ export function createPlayer(index, spawn, input) {
     dash.speed = speed;
     dash.timeLeft = Math.max(0.01, distance / speed);
     dash.onEnd = onEnd || null;
+    // Steerable dashes (the shield bash) can change direction mid-dash.
+    dash.steer = Boolean(options.steer);
     return true;
   }
 
@@ -680,12 +682,33 @@ export function createPlayer(index, spawn, input) {
 
     // --- Fast dash (the sword's ability) ---------------------
     if (dash.timeLeft > 0) {
+      // Steerable dashes (the shield bash) follow the movement keys.
+      if (dash.steer) {
+        const steer = input.getAxis(controls);
+        if (steer.x !== 0 || steer.z !== 0) {
+          const length = Math.hypot(steer.x, steer.z) || 1;
+          dash.x = steer.x / length;
+          dash.z = steer.z / length;
+        }
+      }
       dash.timeLeft = Math.max(0, dash.timeLeft - dt);
       const step = dash.speed * dt;
-      root.position.x += dash.x * step;
-      root.position.z += dash.z * step;
+      const intendedX = root.position.x + dash.x * step;
+      const intendedZ = root.position.z + dash.z * step;
+      root.position.x = intendedX;
+      root.position.z = intendedZ;
       clampToArena(bounds);
       root.rotation.y = Math.atan2(dash.x, dash.z);
+
+      // A bash keeps going until it hits something: a wall or the opponent.
+      if (dash.steer) {
+        const hitWall = Math.abs(root.position.x - intendedX) > 1e-6 || Math.abs(root.position.z - intendedZ) > 1e-6;
+        const hitOpponent = opponent && Math.hypot(
+          opponent.root.position.x - root.position.x,
+          opponent.root.position.z - root.position.z
+        ) <= GLOBAL.playerRadius * 2 + 0.35;
+        if (hitWall || hitOpponent) dash.timeLeft = 0;
+      }
       if (dash.timeLeft === 0 && dash.onEnd) {
         const finish = dash.onEnd;
         dash.onEnd = null;

@@ -25,6 +25,8 @@ function skinHex(id) {
 
 export function resolveLook(saved = {}) {
   return {
+    // A custom fighter name (optional; the HUD falls back to "PLAYER n").
+    name: saved.name || '',
     skin: skinHex(saved.skin),
     hair: saved.hair || 'none',
     hairColor: paletteHex(saved.hairColor),

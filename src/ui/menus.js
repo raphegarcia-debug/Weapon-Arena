@@ -2,7 +2,7 @@
 // a grip (1H or 2H), then equips weapons, then both ready up to enter.
 // Keyboard-driven so two players can use one keyboard.
 
-import { AVAILABLE_WEAPONS, describeWeapon } from '../combat/weapons.js';
+import { AVAILABLE_WEAPONS, describeWeapon, MELEE_THROWABLE } from '../combat/weapons.js';
 import { loadSaved, saveSaved } from './storage.js';
 
 const CONTROLS = GAME_CONFIG.controls;
@@ -12,18 +12,26 @@ const isLocked = (id) => WEAPON_CFG[id].bossWeapon && !loadSaved('scytheUnlocked
 const oneHanded = () => AVAILABLE_WEAPONS.filter((id) => WEAPON_CFG[id].hands !== 2 && !isLocked(id));
 const twoHanded = () => AVAILABLE_WEAPONS.filter((id) => WEAPON_CFG[id].hands === 2 && !isLocked(id));
 
+// Picks one entry at random (null for an empty list).
+function pick(list) {
+  return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+}
+
 // A random, legal loadout (a 1H pair or one 2H weapon). Also used by main.js
 // to re-roll a fighter who picked the RANDOM option at the start of a round.
+// With 1H weapons the first hand gets a plain melee weapon (no shield, no
+// melee-throwable) and the second hand gets one of the rest.
 export function rollLoadout() {
   if (Math.random() < 0.5) {
-    const list = twoHanded();
-    return { left: null, right: list[Math.floor(Math.random() * list.length)] || null };
+    return { left: null, right: pick(twoHanded()) };
   }
-  const list = oneHanded();
-  return {
-    left: list[Math.floor(Math.random() * list.length)] || null,
-    right: list[Math.floor(Math.random() * list.length)] || null,
-  };
+  const all = oneHanded();
+  const meleeOnly = all.filter((id) => WEAPON_CFG[id].category === 'melee'
+    && id !== 'spikedShield'
+    && !MELEE_THROWABLE.has(id));
+  const left = pick(meleeOnly);
+  const right = pick(all.filter((id) => id !== left));
+  return { left, right };
 }
 
 function weaponEffectLabel(effects) {

@@ -46,7 +46,8 @@ export function resetWeaponState() {
 }
 
 // Weapons that fight in melee and can also be thrown (shown on their card).
-const MELEE_THROWABLE = new Set(['torch', 'mudStick', 'meleeAxe', 'iceSpear']);
+// Shared with the menu randomizer.
+export const MELEE_THROWABLE = new Set(['torch', 'mudStick', 'meleeAxe', 'iceSpear', 'chakram']);
 
 // A 2H weapon takes both hands: keep it in one slot and empty the other.
 export function normalizeLoadout(loadout) {
@@ -893,31 +894,55 @@ export const WEAPONS = {
   },
 
   spikedShield: {
-    onPress(ctx) {
-      // Reflect is instantaneous: it answers the press, not the delayed tap.
-      return ability(ctx, ctx.stats.ability.cooldown, () => {
-        ctx.player.setBuff(`reflect:${ctx.hand}`, ctx.stats.ability.window);
-        return true;
-      });
-    },
     onTap(ctx) {
-      // Backup for the tap path (the cooldown stops it double-firing).
-      return ability(ctx, ctx.stats.ability.cooldown, () => {
-        ctx.player.setBuff(`reflect:${ctx.hand}`, ctx.stats.ability.window);
-        return true;
-      });
-    },
-    onDoubleTap(ctx) {
       // Block: a 2s frontal guard (the other hand is pinned meanwhile).
-      // It keeps its own cooldown, separate from Reflect.
+      // Projectiles that hit the guard now fly back at the opponent.
       if (!ctx.player.tryCooldown(ctx.hand, ctx.stats.block.cooldownMiss, 'block')) return false;
       ctx.player.setBuff(`block:${ctx.hand}`, ctx.stats.block.window);
       if (ctx.audio) ctx.audio.ability();
       if (ctx.burst) ctx.burst(ctx.player.root.position.x, ctx.player.root.position.z, 0xffc86a);
       return true;
     },
-    onHoldStart(ctx) {
+    onDoubleTap(ctx) {
+      // Attack: the normal shield swing.
       return attack(ctx);
+    },
+    onHoldStart(ctx) {
+      // Shield Bash: a steerable dash at the opponent. The 8 s cooldown
+      // starts when the bash ends, not when it begins.
+      const bash = ctx.stats.shieldBash;
+      if (ctx.player.getCooldown(ctx.hand) > 0) return false;
+
+      const dx = ctx.opponent.root.position.x - ctx.player.root.position.x;
+      const dz = ctx.opponent.root.position.z - ctx.player.root.position.z;
+      const length = Math.hypot(dx, dz) || 1;
+      const stop = GLOBAL.playerRadius * 2;
+      const distance = Math.min(bash.dashDistance, Math.max(0.5, length - stop));
+
+      return ctx.player.startDash(
+        { x: dx / length, z: dz / length },
+        distance,
+        bash.dashSpeed * (1 + bash.speedBonus),
+        () => {
+          // The cooldown starts once the bash is over.
+          ctx.player.setCooldown(ctx.hand, bash.cooldown, 'shieldBash');
+
+          // Hit check: the opponent must be within the slam's reach.
+          const reach = ctx.stats.range + GLOBAL.playerRadius + 0.5;
+          const distanceNow = Math.hypot(
+            ctx.opponent.root.position.x - ctx.player.root.position.x,
+            ctx.opponent.root.position.z - ctx.player.root.position.z
+          );
+          if (distanceNow > reach) return;
+
+          ctx.opponent.takeDamage(bash.damage, 'direct', { attackInterval: ctx.stats.attackInterval });
+          ctx.opponent.applyEffect('bleed', { stacks: bash.bleed });
+          // Slamming them into a wall stuns them.
+          ctx.opponent.applyKnockback(ctx.player.root.position, bash.knockback, { wallStun: bash.wallStun });
+          ctx.onDamage({ target: ctx.opponent, amount: bash.damage, position: ctx.opponent.chestPosition() });
+        },
+        { steer: true }
+      );
     },
   },
 
@@ -1531,7 +1556,7 @@ export function describeWeapon(weaponId) {
     crossbow: ['grappling bolt', stats.rope ? stats.rope.cooldown : 0],
     meleeAxe: ['Execute', stats.ability ? stats.ability.cooldown : 0],
     swords: ['Lunge', stats.ability ? stats.ability.cooldown : 0],
-    spikedShield: ['Block', stats.block ? stats.block.cooldownMiss : 0],
+    spikedShield: ['attack', stats.attackInterval || 0],
     iceSpear: ['Pierce Lunge', stats.ability ? stats.ability.cooldown : 0],
     chakram: ['throw', stats.throwAttack ? stats.throwAttack.cooldown : 0],
     whip: ['Tangle', stats.tangle ? stats.tangle.cooldown : 0],
@@ -1556,7 +1581,7 @@ export function describeWeapon(weaponId) {
             : weaponId === 'chakram'
               ? ['Ricocheting Chakram', stats.ricochet.cooldown]
               : weaponId === 'spikedShield'
-              ? ['attack', 0]
+              ? ['Shield Bash', stats.shieldBash ? stats.shieldBash.cooldown : 0]
               : weaponId === 'cannon'
                 ? ['Load', stats.load.cooldown]
                 : [stats.ability ? stats.ability.name : 'ability', stats.ability ? stats.ability.cooldown || 0 : 0];
@@ -1667,9 +1692,14 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
   if (meta.sweep && meta.sweepHit) return false;
   if (!meleeHitCheck(attacker, target, stats, meta.circle)) return false;
 
-  // Block resolves before any damage.
+  let damage = meta.damageOverride !== undefined ? meta.damageOverride : stats.damage;
+  if (meta.execute && target.health < stats.lowHealthThreshold) damage *= stats.lowHealthMultiplier;
+  // Boss phases raise the attacker's damage.
+  damage *= attacker.damageMultiplier || 1;
+
+  // Block resolves before any damage: 75% of the melee damage bounces back.
   if (target.tryBlock(attacker)) {
-    attacker.takeDamage(CFG.spikedShield.block.spikeReturnDamage, 'direct');
+    attacker.takeDamage(damage * CFG.spikedShield.block.meleeReflect, 'direct');
     const heavy = stats.onHit && stats.onHit.knockback;
     if (heavy) target.applyKnockback(attacker.root.position, EFFECTS.knockback[stats.onHit.knockback]);
     // Knight combo: a successful block arms the next sword hit.
@@ -1678,11 +1708,6 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
     onDamage({ target, amount: 0, position: target.chestPosition(), type: 'block' });
     return true;
   }
-
-  let damage = meta.damageOverride !== undefined ? meta.damageOverride : stats.damage;
-  if (meta.execute && target.health < stats.lowHealthThreshold) damage *= stats.lowHealthMultiplier;
-  // Boss phases raise the attacker's damage.
-  damage *= attacker.damageMultiplier || 1;
 
   // Combo bonus damage (Knight, Shatter, Ninja).
   const comboResult = combos ? combos.meleeBonus(attacker, target, swing) : null;

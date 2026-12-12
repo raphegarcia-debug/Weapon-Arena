@@ -523,10 +523,11 @@ export function createProjectileSystem(scene) {
         if (Math.hypot(dx, dz) > GLOBAL.playerRadius + p.radius) continue;
         if (p.position.y > GLOBAL.playerHeight) continue;
 
-        // Spiked Shield Reflect: the projectile flies back at whoever fired it,
-        // aimed at where they are heading (with the same imperfect prediction).
+        // Spiked Shield guard (block or reflect): the projectile flies back at
+        // whoever fired it, aimed at where they are heading.
         const reflectHand = player.getBuff('reflect:left') > 0 ? 'left' : player.getBuff('reflect:right') > 0 ? 'right' : null;
-        if (reflectHand && p.owner && p.owner !== player) {
+        const blockHand = player.getBuff('block:left') > 0 ? 'left' : player.getBuff('block:right') > 0 ? 'right' : null;
+        if ((reflectHand || blockHand) && p.owner && p.owner !== player) {
           const shooter = p.owner;
           const velocity = shooter.getVelocity();
           const rx = shooter.root.position.x - p.position.x;
@@ -545,7 +546,7 @@ export function createProjectileSystem(scene) {
           p.distance = 0;
           p.maxDistance = reach + 1;
           p.hitCooldown = 0.1;
-          player.clearBuff(`reflect:${reflectHand}`);
+          if (reflectHand) player.clearBuff(`reflect:${reflectHand}`);
           break;
         }
 

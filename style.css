@@ -941,6 +941,24 @@ body {
   color: var(--gold);
 }
 
+/* Editable fighter name */
+.cz-name-input {
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  font: 600 12px "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  color: #f2e6cf;
+  background: rgba(10, 8, 6, 0.6);
+  border: 1px solid rgba(201, 162, 90, 0.3);
+  border-radius: 6px;
+  outline: none;
+}
+
+.cz-name-input:focus {
+  border-color: var(--gold);
+}
+
 .cz-rows {
   display: flex;
   flex-direction: column;

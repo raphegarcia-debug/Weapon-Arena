@@ -505,7 +505,7 @@ function resetRound(bannerText) {
     // The boss bar is purple whatever the fighters' customization is.
     applyIdentityColors();
     hud.setHealthColor(1, boss.hud.healthBarColor || '#8a3aff');
-    hud.setPlayerLabel(0, 'PLAYER 1', '');
+    hud.setPlayerLabel(0, players[0].getLook().name || 'PLAYER 1', '');
     hud.setPlayerLabel(1, boss.name, 'BOSS');
   } else {
     players[1].root.scale.setScalar(1);
@@ -532,9 +532,10 @@ function resetRound(bannerText) {
         getConveyors: () => hazards.getConveyors(),
         })
       : null;
-    hud.setPlayerLabel(0, 'PLAYER 1', '');
-    if (bot) hud.setPlayerLabel(1, GAME_CONFIG.bots.names[match.difficulty], 'BOT');
-    else hud.setPlayerLabel(1, 'PLAYER 2', '');
+    hud.setPlayerLabel(0, players[0].getLook().name || 'PLAYER 1', '');
+    // A custom name wins over the bot's default name.
+    const p2Name = players[1].getLook().name || (bot ? GAME_CONFIG.bots.names[match.difficulty] : 'PLAYER 2');
+    hud.setPlayerLabel(1, p2Name, bot ? 'BOT' : '');
   }
   projectiles.clear();
   pickups.clear();

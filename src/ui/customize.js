@@ -113,6 +113,17 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
     name.textContent = `PLAYER ${index + 1}`;
     panel.appendChild(name);
 
+    // Editable fighter name (saved with the look).
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.maxLength = 14;
+    nameInput.className = 'cz-name-input';
+    nameInput.placeholder = `PLAYER ${index + 1}`;
+    nameInput.addEventListener('input', () => {
+      states[index].look.name = nameInput.value;
+    });
+    panel.appendChild(nameInput);
+
     const rowsEl = document.createElement('div');
     rowsEl.className = 'cz-rows';
     const rows = SLOTS.map((slot, slotIndex) => {
@@ -192,7 +203,7 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
     panel.appendChild(actions);
 
     columns.appendChild(panel);
-    views.push({ panel, name, rows, swatches, readyButton });
+    views.push({ panel, name, nameInput, rows, swatches, readyButton });
   }
 
   // ---- Actions ----------------------------------------------
@@ -295,6 +306,8 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
   // ---- Input ------------------------------------------------
   function onKeyDown(event) {
     if (!isOpen) return;
+    // While renaming, the text input takes the keys.
+    if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA')) return;
     const code = event.code;
 
     if (code === 'Escape') {
@@ -355,6 +368,7 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
       state.ready = false;
       state.enabled = !(onlyFirst && index === 1);
       views[index].panel.style.display = state.enabled ? '' : 'none';
+      views[index].nameInput.value = state.look.name || '';
     }
     if (labels) labels.forEach((label, index) => { if (views[index]) views[index].name.textContent = label; });
     // Boss mode has only one fighter: center it and hide the second avatar.

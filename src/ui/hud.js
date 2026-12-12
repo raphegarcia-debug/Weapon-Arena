@@ -475,7 +475,13 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
       const dodgeName = player.getHandWeaponId('left') === 'scythe' || player.getHandWeaponId('right') === 'scythe'
         ? 'PUDDLE'
         : 'SLIDE';
-      side.dodgeChip.textContent = dodgeCooldown > 0 ? `${dodgeName} ${dodgeCooldown.toFixed(1)}s` : `${dodgeName} READY`;
+      // Show the key next to it, the same way the hand chips do: "(F) Daggers".
+      const dodgeCode = (player.controls && player.controls.dodge) || '';
+      const dodgeKey = dodgeCode === 'ShiftLeft' ? 'L-SHIFT'
+        : dodgeCode === 'ShiftRight' ? 'R-SHIFT'
+          : dodgeCode.startsWith('Key') ? dodgeCode.slice(3) : dodgeCode;
+      const dodgeLabel = dodgeKey ? `(${dodgeKey}) ` : '';
+      side.dodgeChip.textContent = dodgeCooldown > 0 ? `${dodgeLabel}${dodgeName} ${dodgeCooldown.toFixed(1)}s` : `${dodgeLabel}${dodgeName} READY`;
       side.dodgeChip.classList.toggle('is-cooling', dodgeCooldown > 0);
     }
 

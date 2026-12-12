@@ -616,7 +616,7 @@ const GAME_CONFIG = {
       },
       impale: {
         name: "Impale Throw", cooldown: 8,                // hold, then tap to throw
-        throwSpeed: 25, damage: 7.5,                      // the old javelin throw's numbers
+        throwSpeed: 25, damage: 6,                      // the old javelin throw's numbers
         dragDamage: 0.25, dragBleed: 1, dragTick: 0.1,    // per rapid tick while dragged
         wallStun: 1,
         wallBleedTotal: 12.5, wallBleedDuration: 5,
@@ -655,7 +655,7 @@ const GAME_CONFIG = {
       burnable: false,                       // already the strongest bleed
       spinSwing: { attackInterval: 0.5, hitsAllAround: true, advanceSpeed: 4 },  // added: fast spin swing that carries the fighter forward
       throwAbility: {
-        name: "Execute Throw", cooldown: 15, damage: 10, range: 14,
+        name: "Execute Throw", cooldown: 15, damage: 8, range: 14,
         // The hurled axe spins horizontally and stays in the target's head
         // until pulled. Medium bleeding on impact, heavy bleeding when pulled.
         throwSpeed: 26, spinTurns: 4, headOffset: 0.7,
@@ -719,12 +719,12 @@ const GAME_CONFIG = {
       name: "Chakram", hands: 1, category: "melee",
       damage: 4, attackInterval: 0.5, range: 1.2,   // windup same as the daggers
       onHit: { bleed: 1 },
-      throwAttack: { damage: 8, bleed: 2, cooldown: 8 },  // double-tap throw
+      throwAttack: { damage: 6.4, bleed: 2, cooldown: 8 },  // double-tap throw
       ability: {
         name: "Ricocheting Chakram",
         desc: "Hold, then throw: the chakram ricochets up to 9 times, getting faster and stronger each bounce, aimed at the enemy's predicted spot."
       },
-      ricochet: { bounces: 9, damage: 4, precision: 0.9, speed: 28, cooldown: 12.5, bonusPerBounce: 0.1 },  // hold, then throw
+      ricochet: { bounces: 9, damage: 3.2, precision: 0.9, speed: 28, cooldown: 12.5, bonusPerBounce: 0.1 },  // hold, then throw
       burnable: true
     },
 
@@ -736,13 +736,21 @@ const GAME_CONFIG = {
       block: {
         window: 2, cooldownSuccess: 1, cooldownMiss: 10,
         frontArc: 120,                       // degrees, sides and back are unprotected
-        spikeReturnDamage: 1.5,                // melee attackers who hit the shield take 1.5
+        meleeReflect: 0.75,                  // melee damage bounces back at 75%
         blocksGroundEffects: false,
-        heavyHitsStillPush: true             // cannon, greatsword, hammer
+        heavyHitsStillPush: true,            // cannon, greatsword, hammer
+        reflectsProjectiles: true            // projectiles that hit the guard fly at the opponent
+      },
+      // Hold: Shield Bash - a steerable dash that keeps going until it hits
+      // something. The 8 s cooldown starts when the bash ends.
+      shieldBash: {
+        name: "Shield Bash", cooldown: 8,
+        dashDistance: 40, dashSpeed: 18, speedBonus: 0.075,  // 7.5% faster; runs until contact
+        damage: 6, bleed: 2.5, knockback: 3, wallStun: 2      // a wall impact stuns 2s
       },
       ability: {
-        name: "Reflect", cooldown: 8, window: 0.5, reflectedDamage: 0.5,
-        desc: "For 0.5s, projectiles hitting the shield fly back at the shooter for half damage."
+        name: "Shield Bash", cooldown: 8,
+        desc: "Hold: bash - dash at the opponent (steerable, 15% faster): 6 damage + 2.5 bleed, and a wall impact stuns 2s. The 8s cooldown starts when the bash ends. Tap: block (it now repels projectiles at the opponent). Double-tap: attack."
       }
     },
 
@@ -768,7 +776,7 @@ const GAME_CONFIG = {
 
     throwingKnives: {
       name: "Throwing Knives", hands: 1, category: "throwing",
-      damage: 2.8125, attackInterval: 0.8, range: 15,
+      damage: 2.25, attackInterval: 0.8, range: 15,
       onHit: { bleed: 1 },
       // The knife buries itself: light bleeding while stuck, more when pulled.
       stick: { onHitStacks: 1, onHitDuration: 3, pullStacks: 2, pullDuration: 2, offset: 0.4 },
@@ -782,7 +790,7 @@ const GAME_CONFIG = {
 
     shurikens: {
       name: "Shurikens", hands: 1, category: "throwing",
-      damage: 2.8125, attackInterval: 0.45, range: 14,
+      damage: 2.25, attackInterval: 0.45, range: 14,
       onHit: { bleed: 1 },
       // The star buries itself: light bleeding while stuck, more when pulled.
       stick: { onHitStacks: 1, onHitDuration: 3, pullStacks: 2, pullDuration: 2, offset: 0.5 },
@@ -848,7 +856,7 @@ const GAME_CONFIG = {
       // Hold to draw: 1.25s = 3 dmg, 2.5s = 6 dmg, and the arrow flies faster.
       draw: { minTime: 1.25, maxTime: 2.5, minDamage: 3, maxDamage: 6, minSpeed: 25, maxSpeed: 55 },
       // Tap: a five-arrow volley, slightly less precise.
-      rapidVolley: { shots: 5, spreadAngle: 12, damage: 7.5, interval: 0.5, precision: 0.925, cooldown: 10 },
+      rapidVolley: { shots: 5, spreadAngle: 12, damage: 3.5, interval: 0.5, precision: 0.925, cooldown: 10 },
       // Double-tap: one heavy arrow, or a medium-range blast if it misses.
       explosiveArrow: { damage: 12.5, splashDamage: 6.25, splashRadius: 3, precision: 0.8, cooldown: 12.5 },
       range: 30,
@@ -932,7 +940,7 @@ const GAME_CONFIG = {
       // drained, and popping out bursts 5 damage in a short range.
       puddle: {
         duration: 1, speedBonus: 0.15,
-        bossCooldown: 5, playerCooldown: 4.5, bossColor: "#8a3aff",
+        bossCooldown: 4.5, playerCooldown: 4.5, bossColor: "#8a3aff",
         soulDrainRadius: 0.7, popDamage: 5, popRange: 1.6
       },
       ability: {
