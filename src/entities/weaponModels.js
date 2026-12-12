@@ -264,6 +264,25 @@ export function buildWeaponModel(weaponId, color = 0xe63946) {
       break;
     }
 
+    case 'potion': {
+      // A round flask with a cork.
+      const flask = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mats.poison);
+      flask.position.z = 0.1;
+      group.add(flask);
+      cyl(0.028, 0.028, 0.1, mats.wood, 0, 0, 0.2);
+      ball(0.03, mats.wood, 0, 0, 0.26);
+      break;
+    }
+
+    case 'wand': {
+      // A slender rod with a crystal at the tip.
+      cyl(0.016, 0.022, 0.5, mats.wood, 0, 0, 0.25);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.06, 0), mats.ice);
+      gem.position.z = 0.55;
+      group.add(gem);
+      break;
+    }
+
     default:
       box(0.06, 0.02, 0.5, mats.steel, 0, 0, 0.3);
   }

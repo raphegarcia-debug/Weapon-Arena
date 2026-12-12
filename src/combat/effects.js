@@ -8,7 +8,7 @@ const EFFECTS = GAME_CONFIG.effects;
 const GLOBAL = GAME_CONFIG.global;
 
 // Control states that grant stun protection when they end (spec section 7).
-const STUN_PROTECTED = new Set(['frozen', 'asleep', 'rooted', 'tangled', 'knockdown', 'wallstun', 'brickBake']);
+const STUN_PROTECTED = new Set(['frozen', 'asleep', 'rooted', 'tangled', 'knockdown', 'wallstun', 'brickBake', 'stunned']);
 
 // Presentation: how often accumulated damage-over-time pops a number.
 const DOT_POPUP_INTERVAL = 0.5;
@@ -23,6 +23,8 @@ export function createEffectState() {
     frost: { timer: 0, stacks: 1 },
     freezing: { timer: 0 },
     soulDrain: { timer: 0, dps: 0 },
+    shock: { timer: 0, dps: 0 },
+    frostbite: { timer: 0, dps: 0 },
     control: { type: null, timer: 0 },
     stunProtection: 0,
     // Per-fighter override (the boss gets longer immunity); falls back to global.
@@ -82,6 +84,17 @@ export function applyEffect(state, type, data = {}) {
       }
       return true;
     }
+    case 'shock': {
+      state.shock.timer = data.duration || EFFECTS.shock.duration;
+      state.shock.dps = data.damagePerSecond || EFFECTS.shock.dps;
+      return true;
+    }
+    case 'frostbite': {
+      state.frostbite.timer = data.duration || EFFECTS.frostbite.duration;
+      state.frostbite.dps = data.damagePerSecond || EFFECTS.frostbite.dps;
+      state.frost.timer = state.frostbite.timer;
+      return true;
+    }
     case 'soulDrain': {
       // Per-hit overrides (the Scythe's melee uses a weaker, longer drain).
       state.soulDrain.timer = data.duration || EFFECTS.soulDrain.duration;
@@ -134,7 +147,7 @@ export function applyControl(state, type, duration) {
 // damage numbers that should pop this frame.
 export function updateEffects(state, dt) {
   const popups = [];
-  const dps = { bleed: 0, poison: 0, burn: 0, freezing: 0, soulDrain: 0 };
+  const dps = { bleed: 0, poison: 0, burn: 0, freezing: 0, soulDrain: 0, shock: 0, frostbite: 0 };
 
   if (state.stunProtection > 0) state.stunProtection = Math.max(0, state.stunProtection - dt);
 
@@ -182,6 +195,16 @@ export function updateEffects(state, dt) {
   }
   if (state.frost.timer > 0) state.frost.timer -= dt;
 
+  // Electric shock and the freezing spell's bite: never stop attacks.
+  if (state.shock.timer > 0) {
+    state.shock.timer -= dt;
+    dps.shock = state.shock.dps || EFFECTS.shock.dps;
+  }
+  if (state.frostbite.timer > 0) {
+    state.frostbite.timer -= dt;
+    dps.frostbite = state.frostbite.dps || EFFECTS.frostbite.dps;
+  }
+
   // Soul Drain: drains health per second while it lasts.
   if (state.soulDrain.timer > 0) {
     state.soulDrain.timer -= dt;
@@ -212,7 +235,7 @@ export function updateEffects(state, dt) {
     state.popup.accum = {};
   }
 
-  return { dps, totalDps: dps.bleed + dps.poison + dps.burn + dps.freezing + dps.soulDrain, popups };
+  return { dps, totalDps: dps.bleed + dps.poison + dps.burn + dps.freezing + dps.soulDrain + dps.shock + dps.frostbite, popups };
 }
 
 // Full or partial action lock.
@@ -248,6 +271,8 @@ export function getAttackIntervalScale(state) {
 
 // Emissive tint for the character, by most important active effect.
 export function getEffectTint(state) {
+  if (state.shock.timer > 0) return 0x1a3a5e;
+  if (state.frostbite.timer > 0) return 0x123a52;
   if (state.soulDrain.timer > 0) return 0x3a1a5e;
   if (state.burn.timer > 0) return 0x5a2400;
   if (state.freezing.timer > 0) return 0x123f52;
@@ -280,6 +305,8 @@ export function getStatusList(state) {
   if (state.frost.timer > 0) list.push({ type: 'frost', stacks: state.frost.stacks, time: state.frost.timer });
   if (state.freezing.timer > 0) list.push({ type: 'freezing', stacks: 1, time: state.freezing.timer });
   if (state.soulDrain.timer > 0) list.push({ type: 'soulDrain', stacks: 1, time: state.soulDrain.timer });
+  if (state.shock.timer > 0) list.push({ type: 'shock', stacks: 1, time: state.shock.timer });
+  if (state.frostbite.timer > 0) list.push({ type: 'frostbite', stacks: 1, time: state.frostbite.timer });
   if (state.control.type) list.push({ type: state.control.type, stacks: 1, time: state.control.timer });
 
   return list;

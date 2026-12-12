@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { buildWeaponModel } from './weaponModels.js';
-import { buildCharacter, defaultLook } from './character.js';
+import { buildCharacter, defaultLook, ARM_LENGTHS } from './character.js';
 import {
   createEffectState,
   applyEffect,
@@ -58,6 +58,7 @@ export function createPlayer(index, spawn, input) {
   let koTime = 0;
   let hitFlash = 0;
   let walkPhase = 0;
+  let runPhase = 0; // leg cycle while dashing
   let walkAmount = 0;
   let speedMultiplier = 1;
   // Bosses can shrug off a part of every hit (config damageResistance).
@@ -78,7 +79,7 @@ export function createPlayer(index, spawn, input) {
   let puddleColorOverride = null;
   // A fast straight-line dash (the sword's ability): runs to its end point,
   // then calls onEnd (the strike, or the wall crash).
-  const dash = { x: 0, z: 0, timeLeft: 0, speed: 0, onEnd: null, steer: false };
+  const dash = { x: 0, z: 0, timeLeft: 0, speed: 0, baseSpeed: 0, turns: 0, onEnd: null, steer: false };
 
   // Walking in from the gates at the start of a round.
   const home = new THREE.Vector3(spawn.x, 0, spawn.z);
@@ -144,6 +145,38 @@ export function createPlayer(index, spawn, input) {
   let splashTime = 0;
   const popHop = { timeLeft: 0, duration: 0.3 };
 
+  // The shield held up in front while blocking.
+  const blockShield = new THREE.Group();
+  {
+    const face = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.34, 0.05, 14),
+      new THREE.MeshStandardMaterial({ color: 0x7a5a32, roughness: 0.8 })
+    );
+    face.rotation.x = Math.PI / 2;
+    blockShield.add(face);
+
+    const boss = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xcfd6dd, metalness: 0.8, roughness: 0.3 })
+    );
+    boss.position.z = 0.04;
+    blockShield.add(boss);
+
+    const spikeMaterial = new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.7, roughness: 0.35 });
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.12, 4), spikeMaterial);
+      spike.position.set(Math.cos(angle) * 0.26, Math.sin(angle) * 0.26, 0.04);
+      spike.rotation.x = Math.PI / 2;
+      blockShield.add(spike);
+    }
+
+    // Held out in front, at chest height.
+    blockShield.position.set(0, 1.1, 0.55);
+    blockShield.visible = false;
+    root.add(blockShield);
+  }
+
   const figure = new THREE.Group();
   root.add(figure);
 
@@ -197,7 +230,10 @@ export function createPlayer(index, spawn, input) {
     const barrierSpeed = (buffs.get('soulBarrier') || 0) > 0
       ? 1 - GAME_CONFIG.weapons.scythe.hold.barrier.buff
       : 1;
-    const interval = (options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed;
+    // A drunk potion can speed attacks up.
+    const potionAttack = (buffs.get('potion:attackSpeed') || 0) > 0 ? potionOption('attackSpeed') : null;
+    const potionAttackScale = potionAttack ? 1 - potionAttack.attackSpeedBonus : 1;
+    const interval = (options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale;
     attacks[hand] = {
       weaponId,
       stats,
@@ -283,6 +319,57 @@ export function createPlayer(index, spawn, input) {
     return landed;
   }
 
+  // ---- Two-handed grip solver ------------------------------
+  // Places the support hand on the weapon shaft with a two-bone solve, so both
+  // hands really hold a greatsword / scythe / bow instead of mirroring blindly.
+  const gripTarget = new THREE.Vector3();
+  const gripDirection = new THREE.Vector3();
+  const gripQuaternion = new THREE.Quaternion();
+  const shoulderInverse = new THREE.Quaternion();
+  const upperDirection = new THREE.Vector3();
+  const poleVector = new THREE.Vector3();
+  const restArm = new THREE.Vector3(0, -1, 0);
+
+  function solveSupportArm(hand, mainHand, gripOffset) {
+    const shoulder = rig.shoulders[hand];
+    const elbow = rig.elbows[hand];
+
+    // A point on the weapon's shaft, measured from the gripping hand.
+    const mainHandGroup = rig.hands[mainHand];
+    mainHandGroup.updateWorldMatrix(true, true);
+    mainHandGroup.getWorldPosition(gripTarget);
+    weaponPivots[mainHand].getWorldQuaternion(gripQuaternion);
+    gripDirection.set(0, 0, 1).applyQuaternion(gripQuaternion);
+    gripTarget.addScaledVector(gripDirection, gripOffset);
+
+    // Solve in the torso's space (the shoulder's parent).
+    rig.torso.updateWorldMatrix(true, false);
+    rig.torso.worldToLocal(gripTarget);
+
+    const anchor = shoulder.position;
+    const toTarget = gripTarget.clone().sub(anchor);
+    const reach = THREE.MathUtils.clamp(toTarget.length(), 0.12, ARM_LENGTHS.upper + ARM_LENGTHS.fore - 0.01);
+    const aim = toTarget.normalize();
+
+    // Triangle: upper arm, forearm and the reach.
+    const cosShoulder = (ARM_LENGTHS.upper ** 2 + reach ** 2 - ARM_LENGTHS.fore ** 2) / (2 * ARM_LENGTHS.upper * reach);
+    const shoulderAngle = Math.acos(THREE.MathUtils.clamp(cosShoulder, -1, 1));
+
+    // Bend forward, the way an elbow points.
+    poleVector.set(0, 0, 1).addScaledVector(aim, -aim.z);
+    if (poleVector.lengthSq() < 1e-6) poleVector.set(1, 0, 0);
+    poleVector.normalize();
+
+    upperDirection.copy(aim).multiplyScalar(Math.cos(shoulderAngle)).addScaledVector(poleVector, Math.sin(shoulderAngle));
+    shoulder.quaternion.setFromUnitVectors(restArm, upperDirection);
+
+    // The forearm points the rest of the way at the target.
+    shoulderInverse.copy(shoulder.quaternion).invert();
+    const inShoulder = gripTarget.clone().sub(anchor).applyQuaternion(shoulderInverse);
+    const forearm = inShoulder.sub(new THREE.Vector3(0, -ARM_LENGTHS.upper, 0));
+    elbow.rotation.set(Math.atan2(-forearm.z, -forearm.y), 0, 0);
+  }
+
   // Wind-up coils the arm back, the strike extends it across, then recovery.
   function poseHand(hand, attack) {
     const sign = hand === 'left' ? -1 : 1;
@@ -295,12 +382,14 @@ export function createPlayer(index, spawn, input) {
     const mainWeaponId = weaponIds[mainHand];
     const mainStats = mainWeaponId ? GAME_CONFIG.weapons[mainWeaponId] : null;
     if (mainStats && mainStats.hands === 2) {
-      const mainShoulder = rig.shoulders[mainHand].rotation;
-      const mainElbow = rig.elbows[mainHand].rotation;
-      // Same forward/up swing, mirrored sideways, but always pulled inward
-      // so the hand meets the weapon.
-      shoulder.rotation.set(mainShoulder.x, -mainShoulder.y, -sign * 0.55);
-      elbow.rotation.set(mainElbow.x, -mainElbow.y, -mainElbow.z);
+      solveSupportArm(hand, mainHand, mainStats.supportGrip || 0.2);
+      return;
+    }
+
+    // Blocking: the arm comes up behind the shield, like a person guarding.
+    if ((buffs.get(`block:${hand}`) || 0) > 0) {
+      shoulder.rotation.set(-1.35, 0, sign * 0.45);
+      elbow.rotation.x = -0.8;
       return;
     }
 
@@ -376,11 +465,27 @@ export function createPlayer(index, spawn, input) {
     dash.x = direction.x / length;
     dash.z = direction.z / length;
     dash.speed = speed;
-    dash.timeLeft = Math.max(0.01, distance / speed);
+    dash.baseSpeed = speed;
+    dash.turns = 0;
+    // Steerable bashes have no real time limit: only contact ends them (a
+    // long safety timeout prevents a runaway dash off an open edge).
+    dash.timeLeft = options.steer ? 10 : Math.max(0.01, distance / speed);
     dash.onEnd = onEnd || null;
     // Steerable dashes (the shield bash) can change direction mid-dash.
     dash.steer = Boolean(options.steer);
     return true;
+  }
+
+  // Each turn during a bash costs speed and damage.
+  function getDashTurnPenalty() {
+    const bash = GAME_CONFIG.weapons.spikedShield.shieldBash;
+    return Math.min(bash.maxTurnPenalty, dash.turns * bash.turnPenalty);
+  }
+
+  // A drunk potion's option (speed, attack speed or damage).
+  function potionOption(id) {
+    const options = GAME_CONFIG.weapons.potion.drink.options;
+    return options.find((option) => option.id === id) || null;
   }
 
   // ---- Dodge slide (a skill every weapon shares) ------------
@@ -555,6 +660,11 @@ export function createPlayer(index, spawn, input) {
 
     dodgeCooldown = Math.max(0, dodgeCooldown - dt);
 
+    // Blocking shows the shield held up in front of the fighter.
+    const blocking = (buffs.get('block:left') || 0) > 0 || (buffs.get('block:right') || 0) > 0;
+    blockShield.visible = blocking;
+    if (blocking) blockShield.position.y = 1.1 + Math.sin(walkPhase * 2) * 0.02;
+
     if (notice.timer > 0) notice.timer = Math.max(0, notice.timer - dt);
 
     // Weapon state timers: hand cooldowns, charges and timed buffs.
@@ -687,8 +797,16 @@ export function createPlayer(index, spawn, input) {
         const steer = input.getAxis(controls);
         if (steer.x !== 0 || steer.z !== 0) {
           const length = Math.hypot(steer.x, steer.z) || 1;
-          dash.x = steer.x / length;
-          dash.z = steer.z / length;
+          const nextX = steer.x / length;
+          const nextZ = steer.z / length;
+          // Every real turn slows the bash (and weakens its hit).
+          const dot = nextX * dash.x + nextZ * dash.z;
+          if (dot < 0.7) {
+            dash.turns += 1;
+            dash.speed = dash.baseSpeed * (1 - getDashTurnPenalty());
+          }
+          dash.x = nextX;
+          dash.z = nextZ;
         }
       }
       dash.timeLeft = Math.max(0, dash.timeLeft - dt);
@@ -699,6 +817,16 @@ export function createPlayer(index, spawn, input) {
       root.position.z = intendedZ;
       clampToArena(bounds);
       root.rotation.y = Math.atan2(dash.x, dash.z);
+
+      // Running animation: the leg cycle matches the dash speed.
+      runPhase += dt * (dash.speed || 20) * 1.1;
+      const stride = Math.sin(runPhase) * 0.75;
+      rig.legs.left.rotation.x = stride;
+      rig.legs.right.rotation.x = -stride;
+      rig.knees.left.rotation.x = Math.max(0, -stride) * 1.2;
+      rig.knees.right.rotation.x = Math.max(0, stride) * 1.2;
+      figure.position.y = Math.abs(Math.sin(runPhase)) * 0.05;
+      figure.rotation.x = 0.2;
 
       // A bash keeps going until it hits something: a wall or the opponent.
       if (dash.steer) {
@@ -712,6 +840,9 @@ export function createPlayer(index, spawn, input) {
       if (dash.timeLeft === 0 && dash.onEnd) {
         const finish = dash.onEnd;
         dash.onEnd = null;
+        // Back to the normal stance.
+        figure.rotation.x = 0;
+        figure.position.y = 0;
         finish();
       }
       return effectResult.popups;
@@ -837,6 +968,11 @@ export function createPlayer(index, spawn, input) {
       }
       // Ice patches are slippery: you slide a little faster.
       if ((buffs.get('iceSlide') || 0) > 0) speed *= 1.3;
+      // A drunk potion can make you faster.
+      if ((buffs.get('potion:speed') || 0) > 0) {
+        const option = potionOption('speed');
+        if (option) speed *= 1 + option.speedBonus;
+      }
 
       // Ice floor: accelerate and keep sliding instead of stopping instantly.
       if ((buffs.get('iceFloor') || 0) > 0) {
@@ -1017,7 +1153,7 @@ export function createPlayer(index, spawn, input) {
     if (Math.abs(angle) > halfArc) return false;
 
     clearBuff(`block:${hand}`);
-    setCooldown(hand, GAME_CONFIG.weapons.spikedShield.block.cooldownSuccess, 'block');
+    setCooldown(hand, GAME_CONFIG.weapons.spikedShield.block.cooldown, 'block');
     return true;
   }
 
@@ -1425,6 +1561,8 @@ export function createPlayer(index, spawn, input) {
       }
       return longest;
     },
+    // One specific ability's cooldown (e.g. the shield bash).
+    getCooldownFor: (hand, key) => cooldowns.get(`${hand}:${key}`) || 0,
     getAttackCooldown: (hand) => attackCooldowns[hand],
     getAttackInfo: (hand) => {
       const attack = attacks[hand];
@@ -1476,6 +1614,7 @@ export function createPlayer(index, spawn, input) {
     isInvulnerable: () => slide.timeLeft > 0 || (buffs.get('invincible') || 0) > 0,
     isPuddle,
     getDodgeCooldown: () => dodgeCooldown,
+    getDashTurnPenalty,
     getVelocity: () => moveVelocity,
     // Boss-phase modifiers (1 outside a boss fight). The Soul Barrier adds
     // its own small damage bonus on top.
@@ -1483,7 +1622,10 @@ export function createPlayer(index, spawn, input) {
       const barrierBuff = (buffs.get('soulBarrier') || 0) > 0
         ? 1 + GAME_CONFIG.weapons.scythe.hold.barrier.damageBuff
         : 1;
-      return damageMultiplier * barrierBuff;
+      // A drunk potion can raise damage too.
+      const drank = (buffs.get('potion:damage') || 0) > 0 ? potionOption('damage') : null;
+      const potionBuff = drank ? 1 + drank.damageBonus : 1;
+      return damageMultiplier * barrierBuff * potionBuff;
     },
     set damageMultiplier(value) { damageMultiplier = value; },
     get windUpMultiplier() { return windUpMultiplier; },

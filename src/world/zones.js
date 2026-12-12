@@ -15,12 +15,12 @@ export function createZoneSystem(scene) {
   // Seconds each player has stood on an ice patch (chill deepens over time).
   const iceExposure = new Map();
 
-  const COLORS = { fire: 0xff7a2a, poison: 0x5fd35f, ice: 0x7fd8f0, mud: 0x6b4a2a };
+  const COLORS = { fire: 0xff7a2a, poison: 0x5fd35f, ice: 0x7fd8f0, mud: 0x6b4a2a, witchPotion: 0x9fe8a0, lightning: 0xbfe8ff };
 
   function spawn(type, x, z, radius, duration, data = {}) {
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshBasicMaterial({ color: COLORS[type] || 0xffffff, transparent: true, opacity: 0.32, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: data.color || COLORS[type] || 0xffffff, transparent: true, opacity: 0.32, depthWrite: false })
     );
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, 0.02, z);
@@ -84,6 +84,25 @@ export function createZoneSystem(scene) {
               // Slipping in the mud poisons you.
               player.applyEffect('poison', { stacks: zone.data.poison || 1 });
             }
+          }
+        } else if (zone.type === 'witchPotion') {
+          // Potion puddle: one hit of damage plus its status.
+          if (!zone.data.hit) zone.data.hit = new Set();
+          if (!zone.data.hit.has(player)) {
+            zone.data.hit.add(player);
+            player.takeDamage(zone.data.damage || 0);
+          }
+          if (zone.data.kind === 'poison' && ticking) player.applyEffect('poison', { stacks: 1 });
+          else if (zone.data.kind === 'frost' && ticking) player.applyEffect('frost');
+          else if (zone.data.kind === 'stun') player.applyControl('stunned', 0.6);
+        } else if (zone.type === 'lightning') {
+          // Lightning area: one big hit plus shock and frost.
+          if (!zone.data.hit) zone.data.hit = new Set();
+          if (!zone.data.hit.has(player)) {
+            zone.data.hit.add(player);
+            player.takeDamage(zone.data.damage || 0);
+            player.applyEffect('shock', { damagePerSecond: zone.data.shockDps, duration: zone.data.shockDuration });
+            player.applyEffect('frostbite', { damagePerSecond: zone.data.frostDps, duration: zone.data.frostDuration });
           }
         }
       }

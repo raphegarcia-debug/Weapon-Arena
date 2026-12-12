@@ -15,7 +15,7 @@ import { createHud } from './ui/hud.js';
 import { createWeaponSelect, rollLoadout } from './ui/menus.js';
 import { createMapSelect } from './ui/mapSelect.js';
 import { loadSaved, saveSaved } from './ui/storage.js';
-import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect } from './ui/screens.js';
+import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect, createBossSelect } from './ui/screens.js';
 import { createCustomizeScreen, loadLooks } from './ui/customize.js';
 import { createPreviewScene } from './ui/preview.js';
 import { createBot } from './ai/bot.js';
@@ -187,7 +187,8 @@ const match = {
   state: 'title',
   paused: false,
   // Game mode and bot difficulty are chosen before customizing.
-  mode: GAME_CONFIG.modes[loadSaved('mode', 'pvp')] && loadSaved('mode', 'pvp') !== 'boss' ? loadSaved('mode', 'pvp') : 'pvp',
+  mode: GAME_CONFIG.modes[loadSaved('mode', 'pvp')] ? loadSaved('mode', 'pvp') : 'pvp',
+  bossId: GAME_CONFIG.boss[loadSaved('boss', 'soulRipper')] ? loadSaved('boss', 'soulRipper') : 'soulRipper',
   difficulty: GAME_CONFIG.bots.difficulties[loadSaved('difficulty', GAME_CONFIG.modes.pvbot.defaultDifficulty)]
     ? loadSaved('difficulty', GAME_CONFIG.modes.pvbot.defaultDifficulty)
     : GAME_CONFIG.modes.pvbot.defaultDifficulty,
@@ -384,7 +385,10 @@ const modeSelect = createModeSelect(document.body, {
   onChoose: (modeId) => {
     match.mode = modeId;
     saveSaved('mode', modeId);
-    if (GAME_CONFIG.modes[modeId].difficultySelect) {
+    if (modeId === 'boss') {
+      match.state = 'boss';
+      bossSelect.open();
+    } else if (GAME_CONFIG.modes[modeId].difficultySelect) {
       match.state = 'difficulty';
       difficultySelect.open();
     } else {
@@ -401,6 +405,19 @@ const difficultySelect = createDifficultySelect(document.body, {
   onChoose: (difficulty) => {
     match.difficulty = difficulty;
     saveSaved('difficulty', difficulty);
+    openCustomize();
+  },
+  onBack: () => {
+    match.state = 'mode';
+    modeSelect.open();
+  },
+});
+
+// Boss Fight: pick which boss to face.
+const bossSelect = createBossSelect(document.body, {
+  onChoose: (bossId) => {
+    match.bossId = bossId;
+    saveSaved('boss', bossId);
     openCustomize();
   },
   onBack: () => {
@@ -458,7 +475,7 @@ function resetRound(bannerText) {
   });
 
   const bossMode = match.mode === 'boss';
-  const boss = GAME_CONFIG.boss.soulRipper;
+  const boss = GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper;
   for (const [index, player] of players.entries()) {
     // The boss has more health than a player (config).
     player.setMaxHealth(bossMode && index === 1 ? boss.maxHealth : GAME_CONFIG.global.maxHealth);
@@ -487,7 +504,7 @@ function resetRound(bannerText) {
     players[0].setDodgeCooldownTime(puddle.playerCooldown);
     players[1].setDodgeCooldownTime(puddle.bossCooldown);
     players[1].setPuddleColor(puddle.bossColor);
-    loadouts[1] = { left: null, right: 'scythe' };
+    loadouts[1] = boss.loadout || { left: null, right: 'scythe' };
     players[1].setLoadout(loadouts[1]);
     bot = createBot({
       input,
@@ -610,7 +627,7 @@ function finishRound() {
   if (match.mode === 'boss') {
     if (match.winner === 0) saveSaved('scytheUnlocked', true);
     match.state = 'results';
-    const bossHud = GAME_CONFIG.boss.soulRipper.hud;
+    const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
     return;
   }
@@ -748,7 +765,7 @@ function update(dt, time) {
 
   // The HUD only belongs to a live match: hide it under full-screen menus.
   const menuOpen = match.state === 'title' || match.state === 'customize' || match.state === 'select'
-    || match.state === 'map' || match.state === 'mode' || match.state === 'difficulty';
+    || match.state === 'map' || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss';
   if (menuOpen !== hudHidden) {
     hudHidden = menuOpen;
     hud.setVisible(!menuOpen);
@@ -817,7 +834,7 @@ function update(dt, time) {
   // While choosing weapons or sitting in a menu the fighters stand still in
   // the arena behind it.
   const inMenu = match.state === 'select' || match.state === 'title' || match.state === 'map'
-    || match.state === 'mode' || match.state === 'difficulty';
+    || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss';
   if (!inMenu) {
     const dotPopups = [];
     for (const [index, player] of players.entries()) {
@@ -859,7 +876,7 @@ function update(dt, time) {
 
     // The boss is a bit faster than a player, faster in later phases.
     if (match.mode === 'boss') {
-      const boss = GAME_CONFIG.boss.soulRipper;
+      const boss = GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper;
       const phase = boss.phases.find((entry) => entry.id === match.bossPhase) || boss.phases[0];
       players[1].speedMultiplier *= (boss.moveSpeed / GAME_CONFIG.global.moveSpeed) * (phase.moveSpeedMultiplier || 1);
       // Phase buffs: more damage in phase 2, shorter wind-ups and cooldowns in phase 3.

@@ -489,7 +489,7 @@ const GAME_CONFIG = {
     pvbot: { name: "Player vs Bot", desc: "Fight a bot. You pick its difficulty, look and weapons.",
              difficultySelect: true, defaultDifficulty: "medium",
              customize: ["p1", "bot"], weaponSelect: ["p1", "bot"], mapSelect: true,  rounds: "bestOf3" },
-    boss:  { name: "Boss Fight", desc: "Take on The Soul Ripper.", boss: "soulRipper",
+    boss:  { name: "Boss Fight", desc: "Take on powerful bosses for weapons.", boss: "soulRipper",
              customize: ["p1"],        weaponSelect: ["p1"],         mapSelect: false, rounds: 1, roundTimer: false }
   },
 
@@ -539,7 +539,7 @@ const GAME_CONFIG = {
       flail:          { role: "melee",   range: [1.5, 2.4],  ability: "Wrecking Ball when the opponent is within 3 m with a wall behind them; circle swing when the opponent is within 2.2 m." },
       mudStick:       { role: "melee",   range: [0.6, 1.1],  ability: "Mud Slap at 3-8 m, or to interrupt a charge or wind-up." },
       chakram:        { role: "hybrid",  range: [2, 8],      ability: "Ricochet when the opponent is at mid range or hiding behind a pillar." },
-      spikedShield:   { role: "melee",   range: [0.8, 1.4],  ability: "Block (double-tap) when the opponent starts a melee wind-up within 2 m; Reflect when a projectile is incoming." },
+      spikedShield:   { role: "melee",   range: [0.8, 1.4],  ability: "Block (tap) when the opponent starts a melee wind-up or a projectile is incoming." },
       whip:           { role: "melee",   range: [2.0, 3.5],  ability: "Lash at 2-3.5 m; Tangle while the opponent winds up; Disarm while the opponent is attacking at 2-3.5 m." },
       throwingKnives: { role: "thrower", range: [5, 12],     ability: "Knife Fan when closer than 8 m and the knives are full." },
       shurikens:      { role: "thrower", range: [4, 10],     ability: "Pin Down when the opponent stands in a hazard or fire patch, or to stop a charging opponent." },
@@ -564,6 +564,8 @@ const GAME_CONFIG = {
     frost:     { slow: 0.3, duration: 3 },                       // move AND attack 30% slower; a Frost hit puts out Burn
     freezing:  { totalDamage: 3.75, duration: 2.5, appliesFrost: true },  // ice damage over time (Snowball), Burn cancels it
     soulDrain: { damagePerSecond: 0.8, duration: 3 },             // drains 0.8 health per second for this long
+    shock:     { dps: 1.5, duration: 3 },                        // electric DoT: never stops attacks
+    frostbite: { dps: 1.1, duration: 5, appliesFrost: true },    // freezing spell DoT
     knockback: { light: 2, heavy: 5, duration: 0.25 }            // push distance in meters, applied over this many seconds
   },
 
@@ -734,23 +736,26 @@ const GAME_CONFIG = {
       onHit: { bleed: 1 },
       burnable: true,
       block: {
-        window: 2, cooldownSuccess: 1, cooldownMiss: 10,
+        window: 2, cooldown: 7,
         frontArc: 120,                       // degrees, sides and back are unprotected
         meleeReflect: 0.75,                  // melee damage bounces back at 75%
         blocksGroundEffects: false,
         heavyHitsStillPush: true,            // cannon, greatsword, hammer
-        reflectsProjectiles: true            // projectiles that hit the guard fly at the opponent
+        reflectsProjectiles: true,           // projectiles that hit the guard fly at the opponent
+        projectileReflect: 0.75              // ...at 75% of their power
       },
       // Hold: Shield Bash - a steerable dash that keeps going until it hits
       // something. The 8 s cooldown starts when the bash ends.
       shieldBash: {
         name: "Shield Bash", cooldown: 8,
         dashDistance: 40, dashSpeed: 18, speedBonus: 0.075,  // 7.5% faster; runs until contact
-        damage: 6, bleed: 2.5, knockback: 3, wallStun: 2      // a wall impact stuns 2s
+        damage: 6, bleed: 2.5, knockback: 3, wallStun: 2,     // a wall impact stuns 2s
+        // Every turn during the bash makes it slower and weaker.
+        turnPenalty: 0.15, maxTurnPenalty: 0.6
       },
       ability: {
         name: "Shield Bash", cooldown: 8,
-        desc: "Hold: bash - dash at the opponent (steerable, 15% faster): 6 damage + 2.5 bleed, and a wall impact stuns 2s. The 8s cooldown starts when the bash ends. Tap: block (it now repels projectiles at the opponent). Double-tap: attack."
+        desc: "Hold: bash - dash at the opponent (steerable, 7.5% faster): 6 damage + 2.5 bleed, and a wall impact stuns 2s. The 8s cooldown starts when the bash ends. Tap: block for 2s - it reflects projectiles and bounces back 75% of melee damage. Double-tap: attack."
       }
     },
 
@@ -835,7 +840,7 @@ const GAME_CONFIG = {
 
     greatsword: {
       name: "Greatsword", hands: 2, category: "melee",
-      damage: 10.5, attackInterval: 1.3, range: 2.6,
+      damage: 10.5, attackInterval: 1.3, range: 2.6, supportGrip: 0.15,
       onHit: { knockback: "heavy" },
       ability: {
         name: "Whirlwind", cooldown: 11, duration: 3, damagePerHit: 0.75, hitEvery: 0.1, dizzyAfter: 1,
@@ -853,6 +858,7 @@ const GAME_CONFIG = {
       quickShot: { damage: 3, attackInterval: 0.7 },
       fullDraw:  { damage: 6, drawTime: 1.1 },
       bullseyeMultiplier: 1.5,               // dead-center chest hit
+      supportGrip: 0.12,                     // where the second hand holds it
       // Hold to draw: 1.25s = 3 dmg, 2.5s = 6 dmg, and the arrow flies faster.
       draw: { minTime: 1.25, maxTime: 2.5, minDamage: 3, maxDamage: 6, minSpeed: 25, maxSpeed: 55 },
       // Tap: a five-arrow volley, slightly less precise.
@@ -911,7 +917,7 @@ const GAME_CONFIG = {
     // boss. Its wind-up matches the greatsword's (same attackInterval).
     scythe: {
       name: "Scythe", hands: 2, category: "melee", bossWeapon: true,
-      damage: 5, attackInterval: 1.3, range: 3.2,
+      damage: 5, attackInterval: 1.3, range: 3.2, supportGrip: 0.5,
       // The melee swing applies a weaker, longer Soul Drain.
       onHit: { soulDrain: { duration: 5, damagePerSecond: 0.25 } },
       bonusHealthOnHit: 0.25,         // a landed normal swing gives the user 0.25 bonus health
@@ -948,6 +954,50 @@ const GAME_CONFIG = {
         // Short description shown on the weapon card.
         desc: "Tap: 5 dmg + 0.25 bonus health. Double-tap: returning throw that inflicts Soul Drain (7 s). Hold: Soul Aura - bonus health fuels a draining bubble; at 3+ it traps both fighters (20 s)."
       }
+    },
+
+    potion: {
+      name: "Potion", hands: 1, category: "throwing",
+      damage: 0, attackInterval: 1.0, range: 18,
+      ammo: { max: 1, refillEvery: 6 },      // 6 s reload
+      throwSpeed: 16,
+      puddle: {
+        radius: 2.2, duration: 5, stunDuration: 2.5, damage: 5,
+        kinds: ["poison", "stun", "frost"],
+      },
+      drink: {
+        name: "Drink", cooldown: 8, duration: 6,
+        // One of these is picked at random.
+        options: [
+          { id: "speed", label: "Speed +5%", speedBonus: 0.05 },
+          { id: "attackSpeed", label: "Attack speed +2.5%", attackSpeedBonus: 0.025 },
+          { id: "damage", label: "Damage +3%", damageBonus: 0.03 }
+        ],
+        emptyBottleDamage: 1, emptyBottleStun: 0.5
+      },
+      ability: {
+        name: "Drink", cooldown: 8,
+        desc: "Tap: throw a potion - it leaves a puddle of poison, stun or frost (5 s, 5 damage; a stun lasts 2.5 s). 6 s reload. Hold: drink a random buff (speed +5%, attack speed +2.5% or damage +3%) and hurl the empty bottle (1 damage + 0.5 s stun). Works during reload."
+      }
+    },
+
+    wand: {
+      name: "Wand", hands: 1, category: "ranged",
+      damage: 0, attackInterval: 1.0, range: 20,
+      boltSpeed: 26,
+      shock: { name: "Shock Bolt", cooldown: 5, damagePerSecond: 1.5, duration: 3 },
+      freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
+      storm: {
+        name: "Lightning Storm", cooldown: 15, chargeTime: 1,
+        strikes: 3, strikeInterval: 1.5, areaRadius: 1.8, areaDuration: 0.25,
+        aimPrecision: 0.8, damage: 5,
+        shock: { damagePerSecond: 1.25, duration: 2 },
+        frost: { damagePerSecond: 1.1, duration: 2 }
+      },
+      ability: {
+        name: "Lightning Storm", cooldown: 15,
+        desc: "Tap: shock bolt - 1.5 dmg/s for 3 s, it never stops attacks (5 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then 3 bolts 1.5 s apart - the first at 80% of the predicted spot, the others random (they can hit the caster). Each area lasts 0.25 s: 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s."
+      }
     }
   },
 
@@ -978,6 +1028,8 @@ const GAME_CONFIG = {
       lockedLook: true,
       lockedWeapon: true,
       weapon: "scythe",
+      loadout: { left: null, right: "scythe" },
+      desc: "A towering reaper with a soul-draining scythe.",
 
       look: {                         // fixed; never shown in the customize menu
         skin: "gray", hair: "none", hat: "hood", hatColor: "black", accessory: "none", accessoryColor: "black",
@@ -1035,6 +1087,38 @@ const GAME_CONFIG = {
       },
 
       hud: { bar: "top-center", showName: true, phaseMarks: true, introTime: 2.5, victoryText: "VICTORY", defeatText: "DEFEAT", healthBarColor: "#8a3aff" }
+    },
+
+    witch: {
+      id: "witch",
+      name: "The Witch",
+      desc: "A hexer with a bag of potions and a shocking wand.",
+      maxHealth: 150,
+      damageResistance: 0,
+      scale: 1.15,
+      moveSpeed: 4.6,
+      lockedLook: true,
+      lockedWeapon: true,
+      loadout: { left: "potion", right: "wand" },
+      look: {
+        skin: "purple", hair: "long", hairColor: "purple", hat: "wizard", hatColor: "purple",
+        accessory: "none", accessoryColor: "black", top: "robe", topColor: "purple",
+        bottom: "pants", bottomColor: "black", shoes: "boots", shoesColor: "black"
+      },
+      phases: [
+        { id: 1, name: "Hexing", fromHealthPercent: 100, damageMultiplier: 1.00, moveSpeedMultiplier: 1.000, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
+        { id: 2, name: "Cursing", fromHealthPercent: 66, damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
+        { id: 3, name: "Bedlam", fromHealthPercent: 33, damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 0.975, cooldownMultiplier: 0.975 }
+      ],
+      phaseTransition: { roarTime: 1.2, invulnerable: true },
+      ai: {
+        reactionTime: 0.14, thinkInterval: 0.10, aimError: 1, aggression: 0.80, abilityUseChance: 0.90,
+        defendSkill: 0.20, strafeSkill: 0.80, kiteSkill: 0.90, hazardAwareness: 1.00, mistakeChance: 0.02,
+        dodgeSkill: 0.6, alwaysAggressive: true
+      },
+      resistances: { hardControlDuration: 0.6, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.6, frostSlow: 0.2 },
+      abilities: [],
+      hud: { introTime: 2, healthBarColor: "#b06aff", victoryText: "VICTORY", defeatText: "DEFEAT" }
     }
   }
 };

@@ -897,7 +897,7 @@ export const WEAPONS = {
     onTap(ctx) {
       // Block: a 2s frontal guard (the other hand is pinned meanwhile).
       // Projectiles that hit the guard now fly back at the opponent.
-      if (!ctx.player.tryCooldown(ctx.hand, ctx.stats.block.cooldownMiss, 'block')) return false;
+      if (!ctx.player.tryCooldown(ctx.hand, ctx.stats.block.cooldown, 'block')) return false;
       ctx.player.setBuff(`block:${ctx.hand}`, ctx.stats.block.window);
       if (ctx.audio) ctx.audio.ability();
       if (ctx.burst) ctx.burst(ctx.player.root.position.x, ctx.player.root.position.z, 0xffc86a);
@@ -911,13 +911,13 @@ export const WEAPONS = {
       // Shield Bash: a steerable dash at the opponent. The 8 s cooldown
       // starts when the bash ends, not when it begins.
       const bash = ctx.stats.shieldBash;
-      if (ctx.player.getCooldown(ctx.hand) > 0) return false;
+      if (ctx.player.getCooldownFor(ctx.hand, 'shieldBash') > 0) return false;
 
       const dx = ctx.opponent.root.position.x - ctx.player.root.position.x;
       const dz = ctx.opponent.root.position.z - ctx.player.root.position.z;
       const length = Math.hypot(dx, dz) || 1;
-      const stop = GLOBAL.playerRadius * 2;
-      const distance = Math.min(bash.dashDistance, Math.max(0.5, length - stop));
+      // Full length: the bash only stops when it hits something.
+      const distance = bash.dashDistance;
 
       return ctx.player.startDash(
         { x: dx / length, z: dz / length },
@@ -935,11 +935,14 @@ export const WEAPONS = {
           );
           if (distanceNow > reach) return;
 
-          ctx.opponent.takeDamage(bash.damage, 'direct', { attackInterval: ctx.stats.attackInterval });
+          // Turning during the bash weakens the slam.
+          const turnPenalty = ctx.player.getDashTurnPenalty ? ctx.player.getDashTurnPenalty() : 0;
+          const damage = bash.damage * (1 - turnPenalty);
+          ctx.opponent.takeDamage(damage, 'direct', { attackInterval: ctx.stats.attackInterval });
           ctx.opponent.applyEffect('bleed', { stacks: bash.bleed });
           // Slamming them into a wall stuns them.
           ctx.opponent.applyKnockback(ctx.player.root.position, bash.knockback, { wallStun: bash.wallStun });
-          ctx.onDamage({ target: ctx.opponent, amount: bash.damage, position: ctx.opponent.chestPosition() });
+          ctx.onDamage({ target: ctx.opponent, amount: damage, position: ctx.opponent.chestPosition() });
         },
         { steer: true }
       );
@@ -1509,6 +1512,162 @@ export const WEAPONS = {
       }, 'soulAura');
     },
   },
+
+  potion: {
+    onTap(ctx) {
+      // Throw the potion; it leaves a puddle where it lands.
+      const ammo = ctx.player.getAmmoState(ctx.hand);
+      if (ammo.value <= 0) {
+        ctx.player.setNotice('Potion reloading');
+        return false;
+      }
+      if (!ctx.player.tryAttackCooldown(ctx.hand, ctx.stats.attackInterval)) return false;
+      ctx.player.useAmmo(ctx.hand);
+
+      const from = new THREE.Vector3(ctx.player.root.position.x, GLOBAL.chestHeight, ctx.player.root.position.z);
+      const target = new THREE.Vector3(ctx.opponent.root.position.x, 0, ctx.opponent.root.position.z);
+      const velocity = ctx.opponent.getVelocity();
+      const rawDistance = Math.hypot(target.x - from.x, target.z - from.z) || 1;
+      const lead = rawDistance / (ctx.stats.throwSpeed || 16);
+      target.x += velocity.x * lead;
+      target.z += velocity.z * lead;
+
+      const puddle = ctx.stats.puddle;
+      const kind = puddle.kinds[Math.floor(Math.random() * puddle.kinds.length)];
+      const color = kind === 'poison' ? 0x5fd35f : kind === 'stun' ? 0xf2d04a : 0x7fd8f0;
+      const dropPuddle = (x, z) => {
+        ctx.zones.spawn('witchPotion', x, z, puddle.radius, kind === 'stun' ? puddle.stunDuration : puddle.duration, {
+          kind, damage: puddle.damage, color,
+        });
+      };
+
+      ctx.projectiles.spawn({
+        type: 'potion', owner: ctx.player, from, targetPoint: target, gravity: true, color,
+        resolve: (hit) => dropPuddle(hit.root.position.x, hit.root.position.z),
+        onLand: (projectile) => dropPuddle(projectile.position.x, projectile.position.z),
+      });
+      return true;
+    },
+    onHoldStart(ctx) {
+      // Drink a random buff and hurl the empty bottle. Its own cooldown, so it
+      // works during the potion's reload.
+      const drink = ctx.stats.drink;
+      return ability(ctx, drink.cooldown, () => {
+        const option = drink.options[Math.floor(Math.random() * drink.options.length)];
+        ctx.player.setBuff(`potion:${option.id}`, drink.duration);
+        ctx.player.setNotice(`Drank: ${option.label}`);
+
+        // The empty bottle flies at the opponent's predicted spot.
+        const from = new THREE.Vector3(ctx.player.root.position.x, GLOBAL.chestHeight, ctx.player.root.position.z);
+        const target = new THREE.Vector3(ctx.opponent.root.position.x, 0, ctx.opponent.root.position.z);
+        const velocity = ctx.opponent.getVelocity();
+        const rawDistance = Math.hypot(target.x - from.x, target.z - from.z) || 1;
+        const lead = rawDistance / 16;
+        target.x += velocity.x * lead;
+        target.z += velocity.z * lead;
+
+        ctx.projectiles.spawn({
+          type: 'emptyBottle', owner: ctx.player, from, targetPoint: target, gravity: true,
+          resolve: (hit) => {
+            hit.takeDamage(drink.emptyBottleDamage, 'direct');
+            hit.applyControl('stunned', drink.emptyBottleStun);
+          },
+        });
+        return true;
+      }, 'drink');
+    },
+  },
+
+  wand: {
+    onTap(ctx) {
+      // Shock bolt: a DoT that never stops the opponent's attacks.
+      const shock = ctx.stats.shock;
+      if (!ctx.player.tryCooldown(ctx.hand, shock.cooldown, 'shockBolt')) return false;
+      const from = new THREE.Vector3(ctx.player.root.position.x, GLOBAL.chestHeight, ctx.player.root.position.z);
+      const target = new THREE.Vector3(ctx.opponent.root.position.x, 0, ctx.opponent.root.position.z);
+      const velocity = ctx.opponent.getVelocity();
+      const rawDistance = Math.hypot(target.x - from.x, target.z - from.z) || 1;
+      const lead = rawDistance / (ctx.stats.boltSpeed || 26);
+      target.x += velocity.x * lead;
+      target.z += velocity.z * lead;
+      const dx = target.x - from.x;
+      const dz = target.z - from.z;
+      const length = Math.hypot(dx, dz) || 1;
+      ctx.projectiles.spawn({
+        type: 'wandBolt', owner: ctx.player, from,
+        direction: new THREE.Vector3(dx / length, 0, dz / length),
+        speed: ctx.stats.boltSpeed, radius: 0.08, color: 0x9fd6ff,
+        maxDistance: ctx.stats.range,
+        resolve: (hit) => {
+          hit.applyEffect('shock', { damagePerSecond: shock.damagePerSecond, duration: shock.duration });
+          ctx.onDamage({ target: hit, amount: 0, position: hit.chestPosition(), type: 'shock' });
+        },
+      });
+      return true;
+    },
+    onDoubleTap(ctx) {
+      // Hard ice: a short freeze, long frost and a biting DoT.
+      const spell = ctx.stats.freezeSpell;
+      return ability(ctx, spell.cooldown, () => {
+        const from = new THREE.Vector3(ctx.player.root.position.x, GLOBAL.chestHeight, ctx.player.root.position.z);
+        const target = new THREE.Vector3(ctx.opponent.root.position.x, 0, ctx.opponent.root.position.z);
+        const velocity = ctx.opponent.getVelocity();
+        const rawDistance = Math.hypot(target.x - from.x, target.z - from.z) || 1;
+        const lead = rawDistance / 26;
+        target.x += velocity.x * lead;
+        target.z += velocity.z * lead;
+        const dx = target.x - from.x;
+        const dz = target.z - from.z;
+        const length = Math.hypot(dx, dz) || 1;
+        ctx.projectiles.spawn({
+          type: 'wandSpell', owner: ctx.player, from,
+          direction: new THREE.Vector3(dx / length, 0, dz / length),
+          speed: 24, radius: 0.1, color: 0x7fd8f0,
+          maxDistance: ctx.stats.range,
+          resolve: (hit) => {
+            hit.applyControl('frozen', spell.freezeDuration);
+            hit.applyEffect('frost', { duration: spell.frostDuration });
+            hit.applyEffect('frostbite', { damagePerSecond: spell.damagePerSecond, duration: spell.frostDuration });
+            ctx.onDamage({ target: hit, amount: 0, position: hit.chestPosition(), type: 'frost' });
+          },
+        });
+        return true;
+      }, 'freezeSpell');
+    },
+    onHoldStart(ctx) {
+      // Lightning storm: a 1 s charge, then three bolts 1.5 s apart.
+      const storm = ctx.stats.storm;
+      return ability(ctx, storm.cooldown, () => {
+        ctx.schedule(() => {
+          for (let strike = 0; strike < storm.strikes; strike += 1) {
+            ctx.schedule(() => {
+              let x;
+              let z;
+              if (strike === 0) {
+                // 80% of the way to the predicted spot.
+                const target = ctx.opponent.root.position;
+                const velocity = ctx.opponent.getVelocity();
+                const lead = 0.5;
+                x = target.x + velocity.x * lead * storm.aimPrecision;
+                z = target.z + velocity.z * lead * storm.aimPrecision;
+              } else {
+                // Wild bolts: they can hit the caster too.
+                const bounds = ctx.bounds;
+                x = (Math.random() * 2 - 1) * (bounds.halfWidth - 1);
+                z = (Math.random() * 2 - 1) * (bounds.halfDepth - 1);
+              }
+              ctx.zones.spawn('lightning', x, z, storm.areaRadius, storm.areaDuration, {
+                damage: storm.damage,
+                shockDps: storm.shock.damagePerSecond, shockDuration: storm.shock.duration,
+                frostDps: storm.frost.damagePerSecond, frostDuration: storm.frost.duration,
+              });
+            }, strike * storm.strikeInterval);
+          }
+        }, storm.chargeTime);
+        return true;
+      }, 'storm');
+    },
+  },
 };
 
 export const AVAILABLE_WEAPONS = Object.keys(WEAPONS);
@@ -1562,6 +1721,7 @@ export function describeWeapon(weaponId) {
     whip: ['Tangle', stats.tangle ? stats.tangle.cooldown : 0],
     snowball: ['Ice Patch', 0],
     scythe: ['Scythe Throw', stats.doubleTap ? stats.doubleTap.cooldown : 0],
+    wand: ['Hard Ice', stats.freezeSpell ? stats.freezeSpell.cooldown : 0],
   }[weaponId] || (stats.ability ? [stats.ability.name, stats.ability.cooldown || 0] : ['alt move', 0]);
 
   const holdInfo = weaponId === 'whip'
@@ -1592,10 +1752,14 @@ export function describeWeapon(weaponId) {
   const tapInterval = stats.meleeTap ? stats.meleeTap.attackInterval : stats.lightSwing ? stats.lightSwing.attackInterval : attackInterval;
   if (behavior.onTap) {
     moves.push(weaponId === 'spikedShield'
-      ? `Tap = Reflect${cooldownSuffix(stats.ability.cooldown)}`
+      ? `Tap = Block${cooldownSuffix(stats.block.cooldown)}`
       : weaponId === 'bow'
           ? `Tap = rapid volley (${stats.rapidVolley.shots} arrows)${cooldownSuffix(stats.rapidVolley.cooldown)}`
-          : `Tap = attack (${tapInterval}s)`);
+          : weaponId === 'wand'
+            ? `Tap = shock bolt${cooldownSuffix(stats.shock.cooldown)}`
+            : weaponId === 'potion'
+              ? `Tap = throw potion${cooldownSuffix(stats.ammo.refillEvery)}`
+              : `Tap = attack (${tapInterval}s)`);
   }
   if (behavior.onDoubleTap) moves.push(`Double-tap = ${doubleInfo[0]}${cooldownSuffix(doubleInfo[1])}`);
   if (behavior.onHoldStart) moves.push(`Hold = ${holdInfo[0]}${cooldownSuffix(holdInfo[1])}`);

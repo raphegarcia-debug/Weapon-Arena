@@ -523,11 +523,10 @@ export function createProjectileSystem(scene) {
         if (Math.hypot(dx, dz) > GLOBAL.playerRadius + p.radius) continue;
         if (p.position.y > GLOBAL.playerHeight) continue;
 
-        // Spiked Shield guard (block or reflect): the projectile flies back at
-        // whoever fired it, aimed at where they are heading.
-        const reflectHand = player.getBuff('reflect:left') > 0 ? 'left' : player.getBuff('reflect:right') > 0 ? 'right' : null;
+        // Spiked Shield block: the projectile flies back at whoever fired it,
+        // aimed at where they are heading.
         const blockHand = player.getBuff('block:left') > 0 ? 'left' : player.getBuff('block:right') > 0 ? 'right' : null;
-        if ((reflectHand || blockHand) && p.owner && p.owner !== player) {
+        if (blockHand && p.owner && p.owner !== player) {
           const shooter = p.owner;
           const velocity = shooter.getVelocity();
           const rx = shooter.root.position.x - p.position.x;
@@ -541,12 +540,13 @@ export function createProjectileSystem(scene) {
           p.direction.set(aimX / aimLength, 0, aimZ / aimLength);
           p.mesh.rotation.y = Math.atan2(p.direction.x, p.direction.z);
           p.owner = player; // it belongs to the reflector now
-          // Reflected hits land at half strength.
-          p.power = (p.power || 1) * GAME_CONFIG.weapons.spikedShield.ability.reflectedDamage;
+          // Reflected hits land weaker (config).
+          p.power = (p.power || 1) * GAME_CONFIG.weapons.spikedShield.block.projectileReflect;
           p.distance = 0;
           p.maxDistance = reach + 1;
           p.hitCooldown = 0.1;
-          if (reflectHand) player.clearBuff(`reflect:${reflectHand}`);
+          // Catching a projectile ends the block.
+          player.clearBuff(`block:${blockHand}`);
           break;
         }
 

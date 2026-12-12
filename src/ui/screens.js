@@ -297,3 +297,16 @@ export function createDifficultySelect(container, { onChoose, onBack }) {
     onBack,
   });
 }
+
+// ---- Boss select (Boss Fight only) ------------------------
+export function createBossSelect(container, { onChoose, onBack }) {
+  const bosses = GAME_CONFIG.boss;
+  return createCardScreen(container, {
+    id: 'boss-select',
+    title: 'CHOOSE YOUR OPPONENT',
+    subtitle: 'Every boss has its own locked look and weapons.',
+    cards: Object.entries(bosses).map(([id, boss]) => ({ id, name: boss.name, desc: boss.desc || '' })),
+    onChoose,
+    onBack,
+  });
+}

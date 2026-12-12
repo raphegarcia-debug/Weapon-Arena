@@ -8,6 +8,10 @@
 
 import * as THREE from 'three';
 
+// Arm bone lengths in meters (shoulder -> elbow -> hand). Shared with the
+// two-handed grip solver in player.js.
+export const ARM_LENGTHS = { upper: 0.3, fore: 0.26 };
+
 // ---- Look resolution ---------------------------------------
 // A saved look stores option ids ("red", "wizard"...). Resolve them to hex
 // colors from the shared palette (skin uses its own color list).
