@@ -1542,7 +1542,7 @@ export const WEAPONS = {
       };
 
       ctx.projectiles.spawn({
-        type: 'potion', owner: ctx.player, from, targetPoint: target, gravity: true, color,
+        type: 'potion', owner: ctx.player, from, targetPoint: target, gravity: true, color, meta: { potionKind: kind },
         resolve: (hit) => dropPuddle(hit.root.position.x, hit.root.position.z),
         onLand: (projectile) => dropPuddle(projectile.position.x, projectile.position.z),
       });
@@ -1555,6 +1555,7 @@ export const WEAPONS = {
       return ability(ctx, drink.cooldown, () => {
         const option = drink.options[Math.floor(Math.random() * drink.options.length)];
         ctx.player.setBuff(`potion:${option.id}`, drink.duration);
+        ctx.player.setBuff('drinking', 0.5); // drinking animation
         ctx.player.setNotice(`Drank: ${option.label}`);
 
         // The empty bottle flies at the opponent's predicted spot.
@@ -1596,10 +1597,12 @@ export const WEAPONS = {
       ctx.projectiles.spawn({
         type: 'wandBolt', owner: ctx.player, from,
         direction: new THREE.Vector3(dx / length, 0, dz / length),
-        speed: ctx.stats.boltSpeed, radius: 0.08, color: 0x9fd6ff,
+        speed: ctx.stats.boltSpeed, radius: 0.08, color: 0xffe066,
         maxDistance: ctx.stats.range,
         resolve: (hit) => {
           hit.applyEffect('shock', { damagePerSecond: shock.damagePerSecond, duration: shock.duration });
+          // A crackling yellow burst where it lands.
+          if (ctx.burst) ctx.burst(hit.root.position.x, hit.root.position.z, 0xffe066);
           ctx.onDamage({ target: hit, amount: 0, position: hit.chestPosition(), type: 'shock' });
         },
       });

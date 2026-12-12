@@ -649,6 +649,10 @@ body {
 .status-wallstun,
 .status-dizzy { color: #ffd166; }
 .status-brickBake { color: #e0a080; }
+.status-soulDrain { color: #c08aff; }
+.status-shock { color: #ffe066; }
+.status-frostbite { color: #9fe0ff; }
+.status-stunned { color: #ffd166; }
 
 .damage-number .combo-tag {
   margin-left: 4px;

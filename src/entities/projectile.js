@@ -154,10 +154,41 @@ export function createProjectileSystem(scene) {
       return javelin;
     }
 
+    if (type === 'wandBolt') {
+      // Crackling yellow spark.
+      const bolt = new THREE.Group();
+      bolt.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })));
+      for (let i = 0; i < 3; i += 1) {
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.16, 4), new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false }));
+        const angle = (i / 3) * Math.PI * 2;
+        spike.position.set(Math.cos(angle) * 0.09, Math.sin(angle) * 0.09, 0);
+        spike.rotation.z = -angle;
+        bolt.add(spike);
+      }
+      return bolt;
+    }
+
+    if (type === 'wandSpell') {
+      // A blue ice crystal - clearly different from the bolt.
+      const spell = new THREE.Group();
+      spell.add(new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.14, 0),
+        new THREE.MeshStandardMaterial({ color: 0x9fe8ff, emissive: 0x1a4a5e, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.9 })
+      ));
+      return spell;
+    }
+
     // Thrown weapons reuse their hand models; every weapon id has one.
     const modelId = WEAPON_MODELS[type] || (GAME_CONFIG.weapons[type] ? type : null);
     if (modelId) {
       const model = buildWeaponModel(modelId);
+      // The potion shows the color of the effect it will leave.
+      if (modelId === 'potion' && meta.potionKind) {
+        const kindColor = meta.potionKind === 'poison' ? 0x5fd35f : meta.potionKind === 'stun' ? 0xf2d04a : 0x7fd8f0;
+        model.traverse((child) => {
+          if (child.isMesh && child.material && child.material.color) child.material.color.setHex(kindColor);
+        });
+      }
       // The chakram is already large: keep its pickup size so it does not
       // shrink when it sticks in a wall. Everything else is scaled up for flight.
       model.scale.setScalar(modelId === 'chakram' ? 1 : 1.4);

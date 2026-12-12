@@ -386,6 +386,13 @@ export function createPlayer(index, spawn, input) {
       return;
     }
 
+    // Drinking: raise the potion to the mouth.
+    if ((buffs.get('drinking') || 0) > 0 && weaponIds[hand] === 'potion') {
+      shoulder.rotation.set(-2.1, 0, sign * 0.35);
+      elbow.rotation.x = -1.9;
+      return;
+    }
+
     // Blocking: the arm comes up behind the shield, like a person guarding.
     if ((buffs.get(`block:${hand}`) || 0) > 0) {
       shoulder.rotation.set(-1.35, 0, sign * 0.45);

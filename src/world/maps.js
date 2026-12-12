@@ -42,11 +42,12 @@ export function resolveMap(mapId) {
 }
 
 // The boss arena is not in the map list: it comes from the boss config, so it
-// can never appear in map select or be picked by Random.
-export function resolveBossArena() {
-  const arena = GAME_CONFIG.boss.soulRipper.arena;
+// can never appear in map select or be picked by Random. Each boss has its own.
+export function resolveBossArena(bossId = 'soulRipper') {
+  const boss = GAME_CONFIG.boss[bossId] || GAME_CONFIG.boss.soulRipper;
+  const arena = boss.arena || GAME_CONFIG.boss.soulRipper.arena;
   return {
-    id: 'soulPit',
+    id: `boss:${boss.id || bossId}`,
     name: arena.name,
     desc: arena.desc,
     size: arena.size,

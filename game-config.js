@@ -985,7 +985,7 @@ const GAME_CONFIG = {
       name: "Wand", hands: 1, category: "ranged",
       damage: 0, attackInterval: 1.0, range: 20,
       boltSpeed: 26,
-      shock: { name: "Shock Bolt", cooldown: 5, damagePerSecond: 1.5, duration: 3 },
+      shock: { name: "Shock Bolt", cooldown: 18, damagePerSecond: 1.5, duration: 10 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
         name: "Lightning Storm", cooldown: 15, chargeTime: 1,
@@ -996,7 +996,7 @@ const GAME_CONFIG = {
       },
       ability: {
         name: "Lightning Storm", cooldown: 15,
-        desc: "Tap: shock bolt - 1.5 dmg/s for 3 s, it never stops attacks (5 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then 3 bolts 1.5 s apart - the first at 80% of the predicted spot, the others random (they can hit the caster). Each area lasts 0.25 s: 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s."
+        desc: "Tap: shock bolt - 1.5 dmg/s for 10 s, it never stops attacks (18 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then 3 bolts 1.5 s apart - the first at 80% of the predicted spot, the others random (they can hit the caster). Each area lasts 0.25 s: 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s."
       }
     }
   },
@@ -1118,6 +1118,23 @@ const GAME_CONFIG = {
       },
       resistances: { hardControlDuration: 0.6, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.6, frostSlow: 0.2 },
       abilities: [],
+      arena: {
+        name: "The Hexwood",
+        bossOnly: true,
+        size: { width: 34, depth: 24 },
+        spawn: { player: { x: -12, z: 0 }, boss: { x: 10, z: 0 } },
+        braziers: [ { x: -14, z: -9 }, { x: 14, z: 9 }, { x: -14, z: 9 }, { x: 14, z: -9 } ],
+        brazierFlameColor: "#b06aff",
+        hazards: [
+          { type: "mud", at: [ { x: 0, z: 0, radius: 3 }, { x: -7, z: 6, radius: 2 }, { x: 7, z: -6, radius: 2 } ] },
+          { type: "pillar", at: [
+            { x: -6, z: -5, radius: 0.8, unbreakable: true }, { x: 6, z: 5, radius: 0.8, unbreakable: true }
+          ] }
+        ],
+        customMechanics: [],
+        theme: { floor: "#2a2233", wall: "#161020", sky: "#1a0f26", fog: "#4a2a6a", accent: "#b06aff" },
+        desc: "A tangled hexwood: muddy ground, crooked trees and violet witch-fire."
+      },
       hud: { introTime: 2, healthBarColor: "#b06aff", victoryText: "VICTORY", defeatText: "DEFEAT" }
     }
   }

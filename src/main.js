@@ -304,7 +304,8 @@ const weaponSelect = createWeaponSelect(document.body, {
 // After the weapons are chosen: the map menu, or straight into the boss arena.
 function startMatch() {
   if (match.mode === 'boss') {
-    applyMap(resolveBossArena());
+    // Each boss fights in its own arena.
+    applyMap(resolveBossArena(match.bossId));
     resetRound();
   } else {
     openMapSelect('select');
