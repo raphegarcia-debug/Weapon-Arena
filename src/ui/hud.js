@@ -19,6 +19,13 @@ const DAMAGE_COLORS = {
   soulDrain: '#c08aff',
 };
 
+// Display names shown in parentheses on the status chips.
+const STATUS_NAMES = {
+  'potion:speed': 'Speed',
+  'potion:attackSpeed': 'Attack speed',
+  'potion:damage': 'Damage',
+};
+
 const STATUS_ICONS = {
   bleed: '\u271A',
   poison: '\u2620',
@@ -27,6 +34,9 @@ const STATUS_ICONS = {
   freezing: '\u273B',
   soulDrain: '\u2726',
   potion: '\u2697',
+  'potion:speed': '\u27A4',
+  'potion:attackSpeed': '\u2694',
+  'potion:damage': '\u2726',
   shockFreeze: '\u26A1',
   frozen: '\u2746',
   asleep: 'Zz',
@@ -355,13 +365,17 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
       let chip = side.chips.get(status.type);
       if (!chip) {
         chip = document.createElement('span');
-        chip.className = `status-chip status-${status.type}`;
+        chip.className = `status-chip status-${status.type.replace(/:/g, '-')}`;
         side.statusRow.appendChild(chip);
         side.chips.set(status.type, chip);
       }
       const icon = STATUS_ICONS[status.type] || status.type.toUpperCase();
       const stacks = status.stacks > 1 ? status.stacks : '';
-      chip.textContent = `${icon}${stacks} ${Math.max(0, status.time).toFixed(1)}s`;
+      const name = STATUS_NAMES[status.type];
+      // Potion buffs show their name in parentheses next to the icon.
+      chip.textContent = name
+        ? `${icon} (${name}) ${Math.max(0, status.time).toFixed(1)}s`
+        : `${icon}${stacks} ${Math.max(0, status.time).toFixed(1)}s`;
     }
     for (const [type, chip] of side.chips) {
       if (!seen.has(type)) {

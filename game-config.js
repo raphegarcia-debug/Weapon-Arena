@@ -987,7 +987,7 @@ const GAME_CONFIG = {
       name: "Wand", hands: 1, category: "ranged",
       damage: 0, attackInterval: 1.0, range: 20,
       boltSpeed: 26,
-      shock: { name: "Shock Bolt", cooldown: 18, damagePerSecond: 1.5, duration: 10 },
+      shock: { name: "Shock Bolt", cooldown: 18, damagePerSecond: 1.5, duration: 2.5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
         name: "Lightning Storm", cooldown: 15, chargeTime: 1,
@@ -1000,7 +1000,7 @@ const GAME_CONFIG = {
       },
       ability: {
         name: "Lightning Storm", cooldown: 15,
-        desc: "Tap: shock bolt - 1.5 dmg/s for 10 s, it never stops attacks (18 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then 3 bolts 1.5 s apart - the first at 80% of the predicted spot, the others random (they can hit the caster). Each area lasts 0.25 s: 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s."
+        desc: "Tap: shock bolt - 1.5 dmg/s for 2.5 s, it never stops attacks (18 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then for 10 s a wave every second - 1 bolt at 80% of the predicted spot + 2 random ones (they can hit the caster). Each area warns 0.5 s, strikes for 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s, then lingers 1.5 s."
       }
     }
   },

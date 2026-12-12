@@ -1659,12 +1659,11 @@ export function createPlayer(index, spawn, input) {
     getMoveMultiplier: () => getMoveMultiplier(effects),
     getStatusList: () => {
       const list = getStatusList(effects);
-      // Show the drunk potion effect and how long it still lasts.
-      let potionTime = 0;
+      // One chip per drunk potion effect, with its remaining time.
       for (const [name, time] of buffs) {
-        if (name.startsWith('potion:')) potionTime = Math.max(potionTime, time);
+        if (!name.startsWith('potion:') || time <= 0) continue;
+        list.push({ type: name, stacks: 1, time });
       }
-      if (potionTime > 0) list.push({ type: 'potion', stacks: 1, time: potionTime });
       return list;
     },
     getDotDps: () => ({ ...lastDps }),

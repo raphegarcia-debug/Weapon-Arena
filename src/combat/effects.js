@@ -280,6 +280,10 @@ export function getAttackIntervalScale(state) {
 
 // Emissive tint for the character, by most important active effect.
 export function getEffectTint(state) {
+  // A shock stutter flashes the victim yellow.
+  if (state.control.type === 'shockFreeze') {
+    return Math.sin(state.control.timer * 80) > 0 ? 0xffe066 : 0x3a3300;
+  }
   if (state.shock.timer > 0) return 0x1a3a5e;
   if (state.frostbite.timer > 0) return 0x123a52;
   if (state.soulDrain.timer > 0) return 0x3a1a5e;

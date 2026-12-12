@@ -653,7 +653,9 @@ body {
 .status-shock { color: #ffe066; }
 .status-frostbite { color: #9fe0ff; }
 .status-stunned { color: #ffd166; }
-.status-potion { color: #e0a0ff; }
+.status-potion-speed { color: #7fe0a0; }
+.status-potion-attackSpeed { color: #ffd166; }
+.status-potion-damage { color: #ff8a8a; }
 .status-shockFreeze { color: #ffe066; }
 
 .damage-number .combo-tag {
