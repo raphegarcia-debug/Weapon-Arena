@@ -1,0 +1,1474 @@
+// Player entity: an armoured knight on a jointed humanoid skeleton
+// (shoulders, elbows, hips, knees), with per-hand weapon attacks, health,
+// a universal dodge slide and KO. Hit rules live in combat/hit.js and the
+// gesture mapping in combat/weapons.js.
+
+import * as THREE from 'three';
+import { buildWeaponModel } from './weaponModels.js';
+import { buildCharacter, defaultLook } from './character.js';
+import {
+  createEffectState,
+  applyEffect,
+  applyControl,
+  updateEffects,
+  getStatusList,
+  getMoveMultiplier,
+  getAttackIntervalScale,
+  canAct,
+  canMove,
+  getEffectTint,
+} from '../combat/effects.js';
+
+const GLOBAL = GAME_CONFIG.global;
+const EFFECTS = GAME_CONFIG.effects;
+const DODGE = GLOBAL.dodge;
+
+// Presentation-only feel.
+const WALK_BOB_SPEED = 10;
+const IDLE_BOB_SPEED = 3;
+const WALK_BOB_HEIGHT = 0.04;
+const IDLE_BOB_HEIGHT = 0.01;
+const LEG_SWING = 0.55;
+const KNEE_BEND = 1.1;
+const HIT_FLASH_TIME = 0.18;
+const KO_FALL_TIME = 0.45;
+
+// Resting arm posture (radians).
+// Conventions: rotation.x < 0 swings a limb forward (+z), rotation.x > 0 back.
+const ARM = {
+  shoulderX: -0.3, // arm slightly forward
+  shoulderZ: 0.16, // slightly out to the side
+  elbowX: -1.0,    // forearm bent forward to hold the weapon
+};
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+export function createPlayer(index, spawn, input) {
+  const controls = index === 0 ? GAME_CONFIG.controls.p1 : GAME_CONFIG.controls.p2;
+  const playerKey = index === 0 ? 'p1' : 'p2';
+
+  // ---- State ------------------------------------------------
+  let health = GLOBAL.maxHealth;
+  let maxHealth = GLOBAL.maxHealth;
+  // Bonus health sits on top of the health bar (the Scythe's resource).
+  let bonusHealth = 0;
+  let ko = false;
+  let koTime = 0;
+  let hitFlash = 0;
+  let walkPhase = 0;
+  let walkAmount = 0;
+  let speedMultiplier = 1;
+  // Bosses can shrug off a part of every hit (config damageResistance).
+  let damageResistance = 0;
+  // Boss resistances: shorter hard control, reduced knockback, immunities.
+  let controlDurationMultiplier = 1;
+  let knockbackMultiplier = 1;
+  const immuneStates = new Set();
+  // Boss-phase modifiers: outgoing damage, wind-up length, cooldowns.
+  let damageMultiplier = 1;
+  let windUpMultiplier = 1;
+  let cooldownMultiplier = 1;
+  let dodgeCooldown = 0;
+  const slide = { x: 0, z: 0, timeLeft: 0, duration: 0, puddle: false, speedBonus: 0, color: 0x8a3aff };
+  // Dodge tuning per fighter: the boss and the player use different numbers,
+  // set by main from the config.
+  let dodgeCooldownTime = DODGE.cooldown;
+  let puddleColorOverride = null;
+  // A fast straight-line dash (the sword's ability): runs to its end point,
+  // then calls onEnd (the strike, or the wall crash).
+  const dash = { x: 0, z: 0, timeLeft: 0, speed: 0, onEnd: null };
+
+  // Walking in from the gates at the start of a round.
+  const home = new THREE.Vector3(spawn.x, 0, spawn.z);
+  const entrance = { active: false, timer: 0, duration: 1, from: new THREE.Vector3() };
+  // Movement velocity, used to lead thrown weapons at a moving target.
+  const moveVelocity = new THREE.Vector3();
+  // Ice floor momentum: velocity that keeps sliding when the input stops.
+  const iceMomentum = new THREE.Vector3();
+  // Short-lived feedback message ("Blow Dart reloading").
+  const notice = { text: '', timer: 0 };
+
+  // Status effects and the push from knockback.
+  let effects = createEffectState();
+  const knockback = { x: 0, z: 0, remaining: 0, speed: 0, wallStun: 0, wallDamage: 0, wallKnockdown: 0 };
+  let lastDps = { bleed: 0, poison: 0, burn: 0, freezing: 0 };
+
+  // ---- Body -------------------------------------------------
+  const root = new THREE.Group();
+  root.position.set(spawn.x, 0, spawn.z);
+
+  // The fighter's look is cosmetic: it drives the model and the identity
+  // colors (the outline ring here, the health bar in the HUD).
+  let look = defaultLook(playerKey);
+
+  // Ground ring stays flat while the figure above it bobs, slides and falls.
+  // It uses the fighter's chosen outline color.
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(GLOBAL.playerRadius * 0.9, GLOBAL.playerRadius * 1.15, 32),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(look.weaponColor), transparent: true, opacity: 0.55, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.015;
+  root.add(ring);
+
+  // Soul Aura shell (the Scythe's hold ability), shown while its buff runs.
+  const auraMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  auraMesh.visible = false;
+  root.add(auraMesh);
+  let auraPhase = 0;
+
+  // Colored puddle shown during a Scythe dodge.
+  const puddleMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 24),
+    new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.55, depthWrite: false })
+  );
+  puddleMesh.rotation.x = -Math.PI / 2;
+  puddleMesh.position.y = 0.02;
+  puddleMesh.visible = false;
+  root.add(puddleMesh);
+
+  // Splash ring + hop when a puddle pops back out.
+  const splashMesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.55, 20),
+    new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })
+  );
+  splashMesh.rotation.x = -Math.PI / 2;
+  splashMesh.position.y = 0.03;
+  splashMesh.visible = false;
+  root.add(splashMesh);
+  let splashTime = 0;
+  const popHop = { timeLeft: 0, duration: 0.3 };
+
+  const figure = new THREE.Group();
+  root.add(figure);
+
+  // The fighter's look is cosmetic; `color` is the outfit accent used for the
+  // in-hand weapon models. `rig` is rebuilt by setLook.
+  const color = new THREE.Color(look.topColor);
+  let rig = buildCharacter(look);
+  figure.add(rig.group);
+
+  // Weapons hang from the hands. The pivot counters the resting arm bend so
+  // the weapons point forward; each hand's model is rebuilt by setLoadout.
+  const weaponPivots = {};
+  const weaponModels = {};
+  const weaponNames = { left: 'Fists', right: 'Fists' };
+  const weaponIds = { left: null, right: null };
+  const lastElement = { left: '', right: '' };
+  for (const side of ['left', 'right']) {
+    const pivot = new THREE.Group();
+    pivot.rotation.x = -(ARM.shoulderX + ARM.elbowX);
+    rig.hands[side].add(pivot);
+    weaponPivots[side] = pivot;
+  }
+
+  // ---- Attacks ---------------------------------------------
+  const attacks = { left: null, right: null };
+  const charge = { left: null, right: null }; // whip-style charging
+  const buffs = new Map(); // timed weapon states (parry, block, ignite, disarm...)
+  // Ability cooldowns, keyed per hand and ability so two moves on one weapon
+  // (e.g. the Mud Stick's slap and coat) never share a timer.
+  const cooldowns = new Map(); // `${hand}:${abilityKey}` -> seconds left
+  // Separate slot for throw throttling, so arming a skill never blocks the
+  // throw that consumes it.
+  const attackCooldowns = { left: 0, right: 0 };
+
+  // Ammo per hand (Infinity for weapons that don't use ammo).
+  const ammoState = {
+    left: { value: Infinity, max: Infinity, refillEvery: 0, timer: 0 },
+    right: { value: Infinity, max: Infinity, refillEvery: 0, timer: 0 },
+  };
+
+  function startAttack(hand, weaponId, options = {}) {
+    if (ko || attacks[hand] || charge[hand] || slide.timeLeft > 0 || dash.timeLeft > 0 || !canAct(effects)) return false;
+    if ((buffs.get(`disarm:${hand}`) || 0) > 0) return false;
+    // A blocking shield in the other hand pins this one.
+    if ((buffs.get(`block:${hand === 'left' ? 'right' : 'left'}`) || 0) > 0) return false;
+
+    const stats = options.stats || GAME_CONFIG.weapons[weaponId];
+    if (!stats) return false;
+
+    // Frost stretches the whole attack timeline; a Soul Barrier quickens it.
+    const barrierSpeed = (buffs.get('soulBarrier') || 0) > 0
+      ? 1 - GAME_CONFIG.weapons.scythe.hold.barrier.buff
+      : 1;
+    const interval = (options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed;
+    attacks[hand] = {
+      weaponId,
+      stats,
+      meta: options.meta || {},
+      elapsed: 0,
+      duration: options.duration || interval,
+      windUp: options.windUp !== undefined ? options.windUp : GLOBAL.windUpRatio * interval * windUpMultiplier,
+      hasHit: false,
+    };
+    return true;
+  }
+
+  // Advance swings; returns the swings whose hit check happens this frame.
+  function updateAttacks(dt) {
+    const landed = [];
+    for (const hand of ['left', 'right']) {
+      const attack = attacks[hand];
+      if (!attack) {
+        poseHand(hand, null);
+        continue;
+      }
+
+      attack.elapsed += dt;
+
+      // Some abilities (the axe spin) carry the fighter forward with the swing.
+      if (attack.meta && attack.meta.advance) {
+        root.position.x += Math.sin(root.rotation.y) * attack.meta.advance * dt;
+        root.position.z += Math.cos(root.rotation.y) * attack.meta.advance * dt;
+      }
+
+      const repeat = attack.meta && attack.meta.repeatEvery;
+      // A one-shot impact callback fires exactly when the swing connects
+      // (used by the hammer's Ground Pound to crush on the animation's beat).
+      if (attack.meta && attack.meta.onImpact && !attack.meta.impactDone && attack.elapsed >= attack.windUp) {
+        attack.meta.impactDone = true;
+        attack.meta.onImpact();
+      }
+      if (repeat) {
+        // Multi-hit abilities (whirlwind, hammer spin) land on a cadence.
+        if (attack.nextHitAt === undefined) attack.nextHitAt = attack.windUp;
+        if (attack.elapsed >= attack.nextHitAt) {
+          attack.nextHitAt += repeat;
+          landed.push({ hand, weaponId: attack.weaponId, stats: attack.stats, meta: attack.meta });
+        }
+      } else if (attack.meta && attack.meta.sweep) {
+        // Moving attacks (the axe spin) check for contact along the whole
+        // path: resolveSwing marks meta.sweepHit once it connects.
+        if (!attack.meta.sweepHit && attack.elapsed >= attack.windUp) {
+          landed.push({ hand, weaponId: attack.weaponId, stats: attack.stats, meta: attack.meta });
+        }
+      } else if (!attack.hasHit && attack.elapsed >= attack.windUp) {
+        attack.hasHit = true;
+        landed.push({ hand, weaponId: attack.weaponId, stats: attack.stats, meta: attack.meta });
+      }
+
+      poseHand(hand, attack);
+      if (attack.elapsed >= attack.duration) {
+        // Some abilities leave the user dizzy once they end (greatsword).
+        if (attack.meta && attack.meta.dizzyAfter && !ko) applyControlToPlayer('dizzy', attack.meta.dizzyAfter);
+        attacks[hand] = null;
+      }
+    }
+
+    // Full-body spin: a human pivots on their feet, so the hips (legs
+    // included) turn and the legs step around instead of staying planted.
+    const spinning = ['left', 'right']
+      .map((hand) => attacks[hand])
+      .find((attack) => attack && attack.meta && attack.meta.spin);
+    if (spinning) {
+      const turnsPerSecond = spinning.meta.spinSpeed || 1 / spinning.duration;
+      const angle = -spinning.elapsed * turnsPerSecond * Math.PI * 2;
+      rig.hips.rotation.y = angle;
+      // Pirouette step: one leg lifts while the other plants.
+      const step = Math.sin(angle * 2) * 0.4;
+      rig.legs.left.rotation.x = step;
+      rig.legs.right.rotation.x = -step;
+      rig.knees.left.rotation.x = Math.max(0, -step) * 1.1;
+      rig.knees.right.rotation.x = Math.max(0, step) * 1.1;
+    } else if (rig.hips.rotation.y !== 0) {
+      rig.hips.rotation.y = 0;
+    }
+
+    return landed;
+  }
+
+  // Wind-up coils the arm back, the strike extends it across, then recovery.
+  function poseHand(hand, attack) {
+    const sign = hand === 'left' ? -1 : 1;
+    const shoulder = rig.shoulders[hand];
+    const elbow = rig.elbows[hand];
+
+    // A 2H weapon is gripped with BOTH hands: the support arm mirrors the
+    // gripping arm and reaches inward, like a person holding a big weapon.
+    const mainHand = hand === 'left' ? 'right' : 'left';
+    const mainWeaponId = weaponIds[mainHand];
+    const mainStats = mainWeaponId ? GAME_CONFIG.weapons[mainWeaponId] : null;
+    if (mainStats && mainStats.hands === 2) {
+      const mainShoulder = rig.shoulders[mainHand].rotation;
+      const mainElbow = rig.elbows[mainHand].rotation;
+      // Same forward/up swing, mirrored sideways, but always pulled inward
+      // so the hand meets the weapon.
+      shoulder.rotation.set(mainShoulder.x, -mainShoulder.y, -sign * 0.55);
+      elbow.rotation.set(mainElbow.x, -mainElbow.y, -mainElbow.z);
+      return;
+    }
+
+    if (!attack) {
+      shoulder.rotation.set(ARM.shoulderX, 0, sign * ARM.shoulderZ);
+      elbow.rotation.x = ARM.elbowX;
+      return;
+    }
+
+    const t = attack.elapsed / attack.duration;
+    const wind = attack.windUp / attack.duration;
+
+    // Spinning swings: the arm stays extended and the whole torso turns.
+    // (The torso angle itself is driven once per frame in updateAttacks.)
+    if (attack.meta && attack.meta.spin) {
+      shoulder.rotation.set(-0.25, 0, sign * 1.35);
+      elbow.rotation.x = -0.25;
+      return;
+    }
+
+    // Overhead crush (hammer Ground Pound): raise, then smash the floor.
+    if (attack.meta && attack.meta.slam) {
+      if (t < wind) {
+        const k = easeOutCubic(t / wind);
+        shoulder.rotation.set(THREE.MathUtils.lerp(ARM.shoulderX, -2.2, k), 0, sign * 0.2);
+        elbow.rotation.x = THREE.MathUtils.lerp(ARM.elbowX, -1.4, k);
+      } else {
+        const k = Math.min(1, (t - wind) / 0.2);
+        shoulder.rotation.set(THREE.MathUtils.lerp(-2.2, 0.9, easeOutCubic(k)), 0, sign * 0.1);
+        elbow.rotation.x = THREE.MathUtils.lerp(-1.4, -0.2, easeOutCubic(k));
+      }
+      return;
+    }
+
+    let shoulderX;
+    let shoulderY;
+    let shoulderZ;
+    let elbowX;
+
+    // Melee weapons sweep in a wide arc; throwable/ranged ones keep the throw.
+    const slash = attack.stats && attack.stats.category === 'melee';
+
+    if (t < wind) {
+      const k = easeOutCubic(t / wind);
+      shoulderX = THREE.MathUtils.lerp(ARM.shoulderX, slash ? 0.15 : 0.55, k);   // pull the arm back
+      shoulderY = THREE.MathUtils.lerp(0, -sign * (slash ? 1.25 : 0.9), k);
+      shoulderZ = THREE.MathUtils.lerp(sign * ARM.shoulderZ, sign * (slash ? 0.8 : 0.4), k);
+      elbowX = THREE.MathUtils.lerp(ARM.elbowX, slash ? -0.7 : -1.55, k);        // coil the forearm
+    } else {
+      const k = Math.min(1, (t - wind) / 0.3);
+      shoulderX = THREE.MathUtils.lerp(slash ? 0.15 : 0.55, slash ? -0.35 : -0.45, easeOutCubic(k));
+      shoulderY = THREE.MathUtils.lerp(-sign * (slash ? 1.25 : 0.9), sign * (slash ? 0.95 : 0.8), easeOutCubic(k));
+      shoulderZ = THREE.MathUtils.lerp(sign * (slash ? 0.8 : 0.4), sign * 0.05, easeOutCubic(k));
+      elbowX = THREE.MathUtils.lerp(slash ? -0.7 : -1.55, slash ? -0.3 : -0.3, easeOutCubic(k)); // extend
+
+      if (t > 0.7) {
+        const back = (t - 0.7) / 0.3;
+        shoulderX = THREE.MathUtils.lerp(shoulderX, ARM.shoulderX, back);
+        shoulderY = THREE.MathUtils.lerp(shoulderY, 0, back);
+        shoulderZ = THREE.MathUtils.lerp(shoulderZ, sign * ARM.shoulderZ, back);
+        elbowX = THREE.MathUtils.lerp(elbowX, ARM.elbowX, back);
+      }
+    }
+
+    shoulder.rotation.set(shoulderX, shoulderY, shoulderZ);
+    elbow.rotation.x = elbowX;
+  }
+
+  // Fast straight-line dash. onEnd runs when it finishes (strike or crash).
+  function startDash(direction, distance, speed, onEnd) {
+    if (ko || dash.timeLeft > 0 || slide.timeLeft > 0 || !canAct(effects)) return false;
+    const length = Math.hypot(direction.x, direction.z) || 1;
+    dash.x = direction.x / length;
+    dash.z = direction.z / length;
+    dash.speed = speed;
+    dash.timeLeft = Math.max(0.01, distance / speed);
+    dash.onEnd = onEnd || null;
+    return true;
+  }
+
+  // ---- Dodge slide (a skill every weapon shares) ------------
+  // axis: movement direction captured at the dodge press (optional).
+  function isPuddle() {
+    // Melted into a Scythe puddle: no abilities can be used meanwhile.
+    return slide.puddle && slide.timeLeft > 0;
+  }
+  function startDodge(opponent, axis = null) {
+    if (ko || dodgeCooldown > 0 || slide.timeLeft > 0 || dash.timeLeft > 0 || !canAct(effects)) return false;
+
+    const moveAxis = axis || input.getAxis(controls);
+    let dx = moveAxis.x;
+    let dz = moveAxis.z;
+    if (dx === 0 && dz === 0) {
+      // No direction held: slide away from the opponent.
+      dx = root.position.x - opponent.root.position.x;
+      dz = root.position.z - opponent.root.position.z;
+    }
+    const length = Math.hypot(dx, dz) || 1;
+    slide.x = dx / length;
+    slide.z = dz / length;
+    // Dodging with the Scythe melts you into a puddle: longer and faster.
+    const scytheHeld = weaponIds.left === 'scythe' || weaponIds.right === 'scythe';
+    const puddle = scytheHeld ? GAME_CONFIG.weapons.scythe.puddle : null;
+    slide.duration = puddle ? puddle.duration : DODGE.duration;
+    slide.puddle = Boolean(puddle);
+    slide.speedBonus = puddle ? puddle.speedBonus : 0;
+    // The boss's puddle is purple, the player's is their outline color.
+    slide.color = puddleColorOverride || look.weaponColor;
+    slide.timeLeft = slide.duration;
+    dodgeCooldown = dodgeCooldownTime;
+    return true;
+  }
+
+  // ---- Damage ----------------------------------------------
+  // kind: 'direct' (weapon hit) or 'dot' (status damage).
+  // hit: { attackInterval, interruptsEverything } from the weapon that landed.
+  function takeDamage(amount, kind = 'direct', hit = null) {
+    if (ko || amount <= 0) return;
+    if ((buffs.get('invincible') || 0) > 0) return;
+    // Bonus health shields the fighter: it absorbs the damage first, and
+    // damage taken by bonus health is reduced 25%.
+    if (bonusHealth > 0) {
+      const resistance = GAME_CONFIG.bonusHealth.damageResistance || 0;
+      const resisted = amount * (1 - resistance);
+      if (bonusHealth >= resisted) {
+        bonusHealth -= resisted;
+        return;
+      }
+      amount -= bonusHealth / (1 - resistance);
+      bonusHealth = 0;
+    }
+    // Tangled by the whip: blows glance off.
+    if ((buffs.get('tangleGuard') || 0) > 0) amount *= 1 - GAME_CONFIG.weapons.whip.tangle.damageReduction;
+    // Flat resistance (the boss shrugs off a part of every hit).
+    if (damageResistance > 0) amount *= 1 - damageResistance;
+    // The Soul Barrier shields its owner a little too.
+    if ((buffs.get('soulBarrier') || 0) > 0) {
+      amount *= 1 - GAME_CONFIG.weapons.scythe.hold.barrier.resistanceBuff;
+    }
+    health = Math.max(0, health - amount);
+
+    if (kind === 'direct') {
+      hitFlash = HIT_FLASH_TIME;
+      if (effects.control.type === 'asleep') {
+        effects.control = { type: null, timer: 0 };
+        effects.stunProtection = GLOBAL.stunProtection;
+      }
+      if (hit) applyInterrupts(hit);
+    }
+
+    if (health <= 0) {
+      ko = true;
+      koTime = 0;
+      attacks.left = null;
+      attacks.right = null;
+    }
+  }
+
+  function reset(spawnPoint) {
+    home.set(spawnPoint.x, 0, spawnPoint.z);
+    entrance.active = false;
+    health = maxHealth;
+    bonusHealth = 0;
+    auraMesh.visible = false;
+    auraBarrier = false;
+    auraAnchor = null;
+    puddleMesh.visible = false;
+    splashMesh.visible = false;
+    splashTime = 0;
+    popHop.timeLeft = 0;
+    auraDamage = 0;
+    auraPopup = 0;
+    ko = false;
+    koTime = 0;
+    hitFlash = 0;
+    walkAmount = 0;
+    speedMultiplier = 1;
+    damageMultiplier = 1;
+    windUpMultiplier = 1;
+    cooldownMultiplier = 1;
+    iceMomentum.set(0, 0, 0);
+    dodgeCooldown = 0;
+    slide.timeLeft = 0;
+    dash.timeLeft = 0;
+    dash.onEnd = null;
+    attacks.left = null;
+    attacks.right = null;
+    charge.left = null;
+    charge.right = null;
+    buffs.clear();
+    cooldowns.clear();
+    attackCooldowns.left = 0;
+    attackCooldowns.right = 0;
+    effects = createEffectState();
+    knockback.remaining = 0;
+    lastDps = { bleed: 0, poison: 0, burn: 0, freezing: 0 };
+    root.position.set(spawnPoint.x, 0, spawnPoint.z);
+    root.rotation.set(0, 0, 0);
+    figure.position.y = 0;
+    figure.rotation.set(0, 0, 0);
+    figure.scale.set(1, 1, 1);
+    rig.hips.rotation.y = 0;
+    rig.legs.left.rotation.x = 0;
+    rig.legs.right.rotation.x = 0;
+    rig.knees.left.rotation.x = 0;
+    rig.knees.right.rotation.x = 0;
+    for (const material of rig.materials) material.emissive.setRGB(0, 0, 0);
+    poseHand('left', null);
+    poseHand('right', null);
+  }
+
+  // ---- Per-frame update ------------------------------------
+  function clampToArena(bounds) {
+    // An open side (void edge) does not clamp: you can fall off it.
+    if (!bounds.openX) {
+      const limitX = bounds.halfWidth - GLOBAL.playerRadius;
+      root.position.x = THREE.MathUtils.clamp(root.position.x, -limitX, limitX);
+    }
+    if (!bounds.openZ) {
+      const limitZ = bounds.halfDepth - GLOBAL.playerRadius;
+      root.position.z = THREE.MathUtils.clamp(root.position.z, -limitZ, limitZ);
+    }
+  }
+
+  // Solid props (braziers, gate pillars): push the fighter out of their circles.
+  function resolveObstacles(obstacles) {
+    for (const obstacle of obstacles) {
+      const dx = root.position.x - obstacle.x;
+      const dz = root.position.z - obstacle.z;
+      const minDistance = obstacle.radius + GLOBAL.playerRadius;
+      const distance = Math.hypot(dx, dz);
+      if (distance < minDistance && distance > 1e-5) {
+        root.position.x = obstacle.x + (dx / distance) * minDistance;
+        root.position.z = obstacle.z + (dz / distance) * minDistance;
+      }
+    }
+  }
+
+  function update(dt, opponent, bounds) {
+    moveVelocity.set(0, 0, 0);
+
+    // --- Status effects -------------------------------------
+    const effectResult = updateEffects(effects, dt);
+    lastDps = effectResult.dps;
+    if (effectResult.totalDps > 0) takeDamage(effectResult.totalDps * dt, 'dot');
+
+    // Bonus health: feeding from a drained enemy and the Soul Aura.
+    gainFromSoulDrain(dt, opponent);
+    tickSoulAura(dt, opponent, effectResult.popups);
+
+    dodgeCooldown = Math.max(0, dodgeCooldown - dt);
+
+    if (notice.timer > 0) notice.timer = Math.max(0, notice.timer - dt);
+
+    // Weapon state timers: hand cooldowns, charges and timed buffs.
+    for (const [id, time] of cooldowns) {
+      if (time <= dt) cooldowns.delete(id);
+      else cooldowns.set(id, time - dt);
+    }
+    for (const hand of ['left', 'right']) {
+      attackCooldowns[hand] = Math.max(0, attackCooldowns[hand] - dt);
+      if (charge[hand]) charge[hand].time += dt;
+      const ammo = ammoState[hand];
+      if (ammo.refillEvery > 0 && ammo.value < ammo.max) {
+        ammo.timer += dt;
+        if (ammo.timer >= ammo.refillEvery) {
+          ammo.timer = 0;
+          ammo.value += 1;
+        }
+      }
+
+      // The hand looks empty while its weapon is flying or lying on the floor.
+      // Refillable weapons (blow dart, knives...) stay in hand even at 0 ammo.
+      const model = weaponModels[hand];
+      if (model) {
+        model.visible = (ammo.value > 0 || ammo.refillEvery > 0) && (buffs.get(`disarm:${hand}`) || 0) <= 0;
+      }
+
+      // Elemental coating: fire, frost, poison or an armed sleep dart.
+      const fire = (buffs.get(`ignite:${hand}`) || 0) > 0;
+      const frost = (buffs.get(`frostCoat:${hand}`) || 0) > 0;
+      const poison = (buffs.get(`poisonCoat:${hand}`) || 0) > 0;
+      const sleep = (buffs.get(`sleepDart:${hand}`) || 0) > 0;
+      const element = fire ? 'fire' : frost ? 'frost' : poison ? 'poison' : sleep ? 'sleep' : '';
+      if (model && element !== lastElement[hand]) {
+        lastElement[hand] = element;
+        model.traverse((child) => {
+          if (child.isMesh && child.material && child.material.emissive) {
+            child.material.emissive.setHex(
+              fire ? 0x7a2a00 : frost ? 0x1a4a5e : poison ? 0x1d4a1a : sleep ? 0x4a1a6e : 0x000000
+            );
+          }
+        });
+      }
+    }
+    for (const [name, time] of buffs) {
+      const next = time - dt;
+      if (next <= 0) buffs.delete(name);
+      else buffs.set(name, next);
+    }
+
+    // Tint: hit flash wins, otherwise the most important status colour.
+    if (hitFlash > 0) {
+      hitFlash = Math.max(0, hitFlash - dt);
+      const strength = (hitFlash / HIT_FLASH_TIME) * 0.9;
+      for (const material of rig.materials) material.emissive.setRGB(strength, strength * 0.85, strength * 0.65);
+    } else {
+      const tint = getEffectTint(effects);
+      for (const material of rig.materials) material.emissive.setHex(tint);
+    }
+
+    if (ko) {
+      // Tip over and stay down.
+      koTime += dt;
+      const k = easeOutCubic(Math.min(1, koTime / KO_FALL_TIME));
+      figure.rotation.x = -k * (Math.PI / 2);
+      return effectResult.popups;
+    }
+
+    // Marching in from the gates: no control until the entrance ends.
+    if (entrance.active) {
+      updateEntrance(dt, opponent);
+      return effectResult.popups;
+    }
+
+    // Being down (asleep or slipped/knocked down): a real fall, a moment on
+    // the floor, then a get-up over the last 0.3s.
+    const downState = effects.control.type;
+    if (downState === 'asleep' || downState === 'knockdown') {
+      const total = effects.control.duration || 1;
+      const elapsed = total - effects.control.timer;
+      const fall = easeOutCubic(Math.min(1, elapsed / 0.22));
+      const rise = Math.min(1, effects.control.timer / 0.3);
+      const lying = Math.min(fall, rise);
+      figure.rotation.x = -(Math.PI / 2) * lying;
+      // A stumble as the feet slip away: the body twists while it drops.
+      figure.rotation.z = Math.sin(elapsed * 16) * 0.14 * (1 - lying) * fall;
+    } else {
+      if (figure.rotation.x < 0 && !ko) figure.rotation.x = 0; // recovered early (e.g. hit)
+      // Dizzy (self-inflicted by the Whirlwind): wobble side to side.
+      figure.rotation.z = effects.control.type === 'dizzy' ? Math.sin(walkPhase * 3) * 0.12 : 0;
+    }
+
+    // --- Knockback push (stops at walls) ---------------------
+    if (knockback.remaining > 0) {
+      const pushed = Math.min(knockback.remaining, knockback.speed * dt);
+      root.position.x += knockback.x * pushed;
+      root.position.z += knockback.z * pushed;
+      knockback.remaining -= pushed;
+
+      const beforeX = root.position.x;
+      const beforeZ = root.position.z;
+      clampToArena(bounds);
+      const hitWall = Math.abs(root.position.x - beforeX) > 1e-6 || Math.abs(root.position.z - beforeZ) > 1e-6;
+      if (hitWall && (knockback.wallStun > 0 || knockback.wallKnockdown > 0)) {
+        // Slamming into a wall hurts a little extra and stuns.
+        if (knockback.wallDamage > 0) {
+          takeDamage(knockback.wallDamage);
+          knockback.wallDamage = 0;
+        }
+        if (knockback.wallKnockdown > 0) {
+          applyControl(effects, 'knockdown', knockback.wallKnockdown);
+          knockback.wallKnockdown = 0;
+        }
+        if (knockback.wallStun > 0) {
+          applyControl(effects, 'wallstun', knockback.wallStun);
+          knockback.wallStun = 0;
+        }
+        knockback.remaining = 0;
+      }
+    }
+
+    // Lock-on: always face the opponent (the body's front is +z).
+    const dx = opponent.root.position.x - root.position.x;
+    const dz = opponent.root.position.z - root.position.z;
+    root.rotation.y = Math.atan2(dx, dz);
+
+    // --- Fast dash (the sword's ability) ---------------------
+    if (dash.timeLeft > 0) {
+      dash.timeLeft = Math.max(0, dash.timeLeft - dt);
+      const step = dash.speed * dt;
+      root.position.x += dash.x * step;
+      root.position.z += dash.z * step;
+      clampToArena(bounds);
+      root.rotation.y = Math.atan2(dash.x, dash.z);
+      if (dash.timeLeft === 0 && dash.onEnd) {
+        const finish = dash.onEnd;
+        dash.onEnd = null;
+        finish();
+      }
+      return effectResult.popups;
+    }
+
+    // --- Dodge slide carries you at the boosted speed --------
+    if (slide.timeLeft > 0) {
+      // Trapped (chained, frozen, asleep, rooted...): a puddle collapses.
+      if (slide.puddle && !canMove(effects)) {
+        slide.puddle = false;
+        slide.timeLeft = 0;
+        figure.rotation.x = 0;
+        figure.position.y = 0;
+        figure.scale.y = 1;
+        puddleMesh.visible = false;
+        return effectResult.popups;
+      }
+
+      slide.timeLeft = Math.max(0, slide.timeLeft - dt);
+
+      // A puddle can be steered: it moves in any direction, not just the
+      // straight line it started in.
+      if (slide.puddle) {
+        const steer = input.getAxis(controls);
+        if (steer.x !== 0 || steer.z !== 0) {
+          const length = Math.hypot(steer.x, steer.z) || 1;
+          slide.x = steer.x / length;
+          slide.z = steer.z / length;
+        }
+      }
+
+      const stepDistance = GLOBAL.moveSpeed * DODGE.speedMultiplier * (1 + (slide.speedBonus || 0)) * dt;
+      root.position.x += slide.x * stepDistance;
+      root.position.z += slide.z * stepDistance;
+      clampToArena(bounds);
+
+      // Face the direction of travel and lean into the slide.
+      root.rotation.y = Math.atan2(slide.x, slide.z);
+      const t = 1 - slide.timeLeft / (slide.duration || DODGE.duration);
+      const lean = t < 0.75 ? easeOutCubic(t / 0.75) : 1 - (t - 0.75) / 0.25;
+
+      figure.rotation.x = 0.45 * lean;   // lean the opposite way of the walk
+      figure.position.y = -0.25 * lean;  // drop low
+      // A scythe dodge flattens the fighter into a puddle.
+      figure.scale.y = slide.puddle ? 0.16 : 1;
+      // The puddle itself: a colored disc under the flattened body.
+      puddleMesh.visible = Boolean(slide.puddle);
+      if (slide.puddle) {
+        puddleMesh.material.color.set(slide.color);
+        puddleMesh.scale.setScalar(GLOBAL.playerRadius * 1.15);
+
+        // Anyone caught directly under the puddle gets their soul drained.
+        if (opponent) {
+          const puddleCfg = GAME_CONFIG.weapons.scythe.puddle;
+          const pdx = opponent.root.position.x - root.position.x;
+          const pdz = opponent.root.position.z - root.position.z;
+          if (Math.hypot(pdx, pdz) <= puddleCfg.soulDrainRadius) opponent.applyEffect('soulDrain');
+        }
+      }
+      rig.legs.left.rotation.x = 0.3 * lean;   // legs tucked under
+      rig.legs.right.rotation.x = 0.1 * lean;
+      rig.knees.left.rotation.x = 0.6 * lean;
+      rig.knees.right.rotation.x = 0.45 * lean;
+
+      if (slide.timeLeft === 0) {
+        figure.rotation.x = 0;
+        figure.position.y = 0;
+        figure.scale.y = 1;
+        puddleMesh.visible = false;
+
+        // Popping out: a splash, a little hop, and a damage burst around it.
+        if (slide.puddle) {
+          splashTime = 0.35;
+          splashMesh.visible = true;
+          splashMesh.material.color.set(slide.color);
+          splashMesh.material.opacity = 0.8;
+          splashMesh.scale.setScalar(1);
+          popHop.timeLeft = popHop.duration;
+
+          if (opponent) {
+            const puddleCfg = GAME_CONFIG.weapons.scythe.puddle;
+            const pdx = opponent.root.position.x - root.position.x;
+            const pdz = opponent.root.position.z - root.position.z;
+            if (Math.hypot(pdx, pdz) <= puddleCfg.popRange) {
+              opponent.takeDamage(puddleCfg.popDamage * damageMultiplier, 'direct');
+            }
+          }
+        }
+        rig.legs.left.rotation.x = 0;
+        rig.legs.right.rotation.x = 0;
+        rig.knees.left.rotation.x = 0;
+        rig.knees.right.rotation.x = 0;
+        // Coming out of a slide leaves a short burst of speed.
+        setBuff('slideBoost', DODGE.postSlideBoostTime);
+      }
+      return effectResult.popups;
+    }
+
+    // --- Movement (blocked or slowed by status effects) ------
+    if (canMove(effects)) {
+      const axis = input.getAxis(controls);
+      let speed = GLOBAL.moveSpeed * speedMultiplier * getMoveMultiplier(effects);
+      // Melee weapons make you lighter on your feet: +25% per hand.
+      let meleeHands = 0;
+      for (const side of ['left', 'right']) {
+        const held = weaponIds[side] && GAME_CONFIG.weapons[weaponIds[side]];
+        if (!held) continue;
+        if (held.category === 'melee') meleeHands += held.hands === 2 ? 2 : 1;
+        // Heavy 2H weapons slow the carrier (the cannon).
+        if (held.moveSpeedMultiplier) speed *= held.moveSpeedMultiplier;
+      }
+      speed *= 1 + GAME_CONFIG.global.meleeSpeedBonus * meleeHands;
+      // The short burst after a slide.
+      if ((buffs.get('slideBoost') || 0) > 0) speed *= 1 + DODGE.postSlideBoost;
+      // Reloading the crossbow keeps you standing still.
+      if ((buffs.get('loading') || 0) > 0) speed = 0;
+      // Whirlwinding slows you down a little.
+      if ((buffs.get('whirlSlow') || 0) > 0) speed *= 1 - GAME_CONFIG.weapons.greatsword.ability.moveSlow;
+      // Charging a whip slows you down.
+      if (charge.left || charge.right) {
+        speed *= GAME_CONFIG.weapons.whip.charge.moveSpeedWhileCharging;
+      }
+      // Ice patches are slippery: you slide a little faster.
+      if ((buffs.get('iceSlide') || 0) > 0) speed *= 1.3;
+
+      // Ice floor: accelerate and keep sliding instead of stopping instantly.
+      if ((buffs.get('iceFloor') || 0) > 0) {
+        const ice = GAME_CONFIG.hazardTypes.iceFloor;
+        iceMomentum.x += axis.x * ice.acceleration * dt;
+        iceMomentum.z += axis.z * ice.acceleration * dt;
+        const magnitude = Math.hypot(iceMomentum.x, iceMomentum.z);
+        if (magnitude > speed) {
+          iceMomentum.x = (iceMomentum.x / magnitude) * speed;
+          iceMomentum.z = (iceMomentum.z / magnitude) * speed;
+        }
+        if (axis.x === 0 && axis.z === 0 && magnitude > 0) {
+          const drop = Math.min(magnitude, ice.deceleration * dt);
+          iceMomentum.x -= (iceMomentum.x / magnitude) * drop;
+          iceMomentum.z -= (iceMomentum.z / magnitude) * drop;
+        }
+        root.position.x += iceMomentum.x * dt;
+        root.position.z += iceMomentum.z * dt;
+        moveVelocity.set(iceMomentum.x, 0, iceMomentum.z);
+      } else {
+        iceMomentum.set(0, 0, 0);
+        root.position.x += axis.x * speed * dt;
+        root.position.z += axis.z * speed * dt;
+        moveVelocity.set(axis.x * speed, 0, axis.z * speed);
+      }
+      clampToArena(bounds);
+
+      const moving = axis.x !== 0 || axis.z !== 0;
+      walkAmount += ((moving ? 1 : 0) - walkAmount) * Math.min(1, dt * 10);
+      walkPhase += dt * (moving ? WALK_BOB_SPEED : IDLE_BOB_SPEED);
+
+      const bob = moving
+        ? Math.abs(Math.sin(walkPhase)) * WALK_BOB_HEIGHT
+        : Math.sin(walkPhase) * IDLE_BOB_HEIGHT;
+      figure.position.y = bob;
+
+      // Legs swing at the hips; the trailing knee bends backwards.
+      const swing = Math.sin(walkPhase) * LEG_SWING * walkAmount;
+      rig.legs.left.rotation.x = swing;
+      rig.legs.right.rotation.x = -swing;
+      rig.knees.left.rotation.x = Math.max(0, -swing) * KNEE_BEND;
+      rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
+    }
+
+    // Splash ring and pop hop animate after the puddle slide.
+    if (splashTime > 0) {
+      splashTime = Math.max(0, splashTime - dt);
+      const t = 1 - splashTime / 0.35;
+      splashMesh.scale.setScalar(1 + t * 2.5);
+      splashMesh.material.opacity = (1 - t) * 0.8;
+      if (splashTime === 0) splashMesh.visible = false;
+    }
+    if (popHop.timeLeft > 0) {
+      popHop.timeLeft = Math.max(0, popHop.timeLeft - dt);
+      const t = 1 - popHop.timeLeft / popHop.duration;
+      figure.position.y += Math.sin(Math.PI * t) * 0.35; // hop up and back down
+    }
+
+    return effectResult.popups;
+  }
+
+  // Fast weapons cancel slow wind-ups; the Mud Stick cancels everything.
+  function applyInterrupts(hit) {
+    const INTERRUPT = GLOBAL.interrupt;
+    const fast = hit.interruptsEverything || hit.attackInterval <= INTERRUPT.fastMaxInterval;
+    if (!fast) return;
+
+    for (const hand of ['left', 'right']) {
+      const attack = attacks[hand];
+      if (attack && attack.elapsed < attack.windUp) {
+        const slow = hit.interruptsEverything || attack.stats.attackInterval >= INTERRUPT.slowMinInterval;
+        if (slow) {
+          attacks[hand] = null;
+          poseHand(hand, null);
+        }
+      }
+      // A fast hit also breaks a charge.
+      if (charge[hand]) charge[hand] = null;
+    }
+  }
+
+  // ---- Weapon states: buffs, cooldowns, charging, disarm -----
+  function setBuff(name, duration) {
+    buffs.set(name, Math.max(buffs.get(name) || 0, duration));
+  }
+
+  function getBuff(name) {
+    return buffs.get(name) || 0;
+  }
+
+  function clearBuff(name) {
+    buffs.delete(name);
+  }
+
+  function tryCooldown(hand, seconds, key = 'default') {
+    const id = `${hand}:${key}`;
+    if ((cooldowns.get(id) || 0) > 0) return false;
+    // Boss phases can shorten cooldowns.
+    cooldowns.set(id, seconds * cooldownMultiplier);
+    return true;
+  }
+
+  function setCooldown(hand, seconds, key = 'default') {
+    const id = `${hand}:${key}`;
+    cooldowns.set(id, Math.max(cooldowns.get(id) || 0, seconds * cooldownMultiplier));
+  }
+
+  function tryAttackCooldown(hand, seconds) {
+    if (attackCooldowns[hand] > 0) return false;
+    attackCooldowns[hand] = seconds;
+    return true;
+  }
+
+  function disarmHand(hand, duration) {
+    // The boss can't be disarmed.
+    if (immuneStates.has('disarm')) return;
+    setBuff(`disarm:${hand}`, duration);
+  }
+
+  function startCharge(hand, weaponId) {
+    if (ko || charge[hand] || attacks[hand] || slide.timeLeft > 0 || dash.timeLeft > 0 || !canAct(effects)) return false;
+    if ((buffs.get(`disarm:${hand}`) || 0) > 0) return false;
+    const stats = GAME_CONFIG.weapons[weaponId];
+    if (!stats || !stats.charge) return false;
+    // The hold gesture fires at holdForAbility (0.5 s): count that time too so
+    // a total hold of 0.5-2.5 s maps exactly to the charge's min-max.
+    charge[hand] = { weaponId, stats, time: GAME_CONFIG.controls.holdForAbility };
+    return true;
+  }
+
+  function getCharge(hand) {
+    return charge[hand];
+  }
+
+  // Ends a charge; returns { cancelled, time, damage, bleedTotal }.
+  function releaseCharge(hand) {
+    const active = charge[hand];
+    if (!active) return null;
+    charge[hand] = null;
+
+    const { minTime, maxTime } = active.stats.charge;
+    if (active.time < minTime) return { cancelled: true, time: active.time };
+
+    const time = Math.min(active.time, maxTime);
+    const ratio = (time - minTime) / (maxTime - minTime);
+    const damage = active.stats.damage.min + (active.stats.damage.max - active.stats.damage.min) * ratio;
+    const bleedTotal = active.stats.onHit.bleedTotal.min + (active.stats.onHit.bleedTotal.max - active.stats.onHit.bleedTotal.min) * ratio;
+
+    // The crack is instant: no wind-up, short recovery.
+    startAttack(hand, active.weaponId, {
+      stats: { ...active.stats, damage, attackInterval: active.stats.recovery },
+      windUp: 0,
+      duration: active.stats.recovery,
+      meta: { whipBleed: bleedTotal },
+    });
+
+    return { cancelled: false, time, damage, bleedTotal };
+  }
+
+  // Shield block: absorbs frontal hits. Returns true when a hit is blocked.
+  function tryBlock(attacker) {
+    const hand = buffs.get('block:left') ? 'left' : buffs.get('block:right') ? 'right' : null;
+    if (!hand) return false;
+
+    const dx = attacker.root.position.x - root.position.x;
+    const dz = attacker.root.position.z - root.position.z;
+    let angle = Math.atan2(dx, dz) - root.rotation.y;
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    const halfArc = (GAME_CONFIG.weapons.spikedShield.block.frontArc * Math.PI) / 360;
+    if (Math.abs(angle) > halfArc) return false;
+
+    clearBuff(`block:${hand}`);
+    setCooldown(hand, GAME_CONFIG.weapons.spikedShield.block.cooldownSuccess, 'block');
+    return true;
+  }
+
+  // Sword parry: negates a frontal hit and counters. Returns true on success.
+  function tryParry(attacker) {
+    const hand = buffs.get('parry:left') ? 'left' : buffs.get('parry:right') ? 'right' : null;
+    if (!hand) return false;
+
+    const dx = attacker.root.position.x - root.position.x;
+    const dz = attacker.root.position.z - root.position.z;
+    let angle = Math.atan2(dx, dz) - root.rotation.y;
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    if (Math.abs(angle) > Math.PI / 2) return false; // only from the front
+
+    clearBuff(`parry:${hand}`);
+    setCooldown(hand, GAME_CONFIG.weapons.swords.ability.cooldownSuccess);
+    return true;
+  }
+
+  // Dash toward the opponent, stopping just short of them.
+  function dashTowards(opponent, distance) {
+    const dx = opponent.root.position.x - root.position.x;
+    const dz = opponent.root.position.z - root.position.z;
+    const length = Math.hypot(dx, dz) || 1;
+    const stop = GLOBAL.playerRadius * 2 + 0.05;
+    const travel = Math.min(distance, Math.max(0, length - stop));
+    root.position.x += (dx / length) * travel;
+    root.position.z += (dz / length) * travel;
+    return travel;
+  }
+
+  // Teleport behind the opponent, facing them.
+  function teleportBehind(opponent) {
+    const dx = opponent.root.position.x - root.position.x;
+    const dz = opponent.root.position.z - root.position.z;
+    const length = Math.hypot(dx, dz) || 1;
+    root.position.x = opponent.root.position.x + (dx / length) * 1;
+    root.position.z = opponent.root.position.z + (dz / length) * 1;
+  }
+
+  // ---- Entrance from the gates -------------------------------
+  function beginEntrance(from, duration = 1.35) {
+    entrance.active = true;
+    entrance.from.copy(from);
+    entrance.duration = duration;
+    entrance.timer = duration;
+    root.position.copy(from);
+    root.position.y = 0;
+    attacks.left = null;
+    attacks.right = null;
+    charge.left = null;
+    charge.right = null;
+    walkPhase = 0;
+  }
+
+  function updateEntrance(dt, opponent) {
+    entrance.timer = Math.max(0, entrance.timer - dt);
+    const t = 1 - entrance.timer / entrance.duration;
+    root.position.lerpVectors(entrance.from, home, easeOutCubic(t));
+    root.position.y = 0;
+
+    // March: legs and bob keep moving while walking in.
+    walkAmount = 1;
+    walkPhase += dt * WALK_BOB_SPEED;
+    const swing = Math.sin(walkPhase) * LEG_SWING;
+    rig.legs.left.rotation.x = swing;
+    rig.legs.right.rotation.x = -swing;
+    rig.knees.left.rotation.x = Math.max(0, -swing) * KNEE_BEND;
+    rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
+    figure.position.y = Math.abs(Math.sin(walkPhase)) * WALK_BOB_HEIGHT;
+
+    const dx = opponent.root.position.x - root.position.x;
+    const dz = opponent.root.position.z - root.position.z;
+    root.rotation.y = Math.atan2(dx, dz);
+
+    if (entrance.timer <= 0) {
+      entrance.active = false;
+      root.position.copy(home);
+      walkAmount = 0;
+      figure.position.y = 0;
+      rig.legs.left.rotation.x = 0;
+      rig.legs.right.rotation.x = 0;
+      rig.knees.left.rotation.x = 0;
+      rig.knees.right.rotation.x = 0;
+    }
+  }
+
+  // ---- Status effect entry points (weapons, zones, combos) --
+  function applyEffectToPlayer(type, data) {
+    return applyEffect(effects, type, data);
+  }
+
+  function applyControlToPlayer(type, duration) {
+    // Immune fighters ignore some states entirely (the boss vs Sleep).
+    if (type === 'asleep' && immuneStates.has('sleep')) return false;
+    return applyControl(effects, type, duration * controlDurationMultiplier);
+  }
+
+  // Boss resistances (spec 12c): applied when the fighter is set up.
+  function applyResistances(resistances = {}) {
+    controlDurationMultiplier = resistances.hardControlDuration || 1;
+    knockbackMultiplier = resistances.knockbackMultiplier || 1;
+    immuneStates.clear();
+    for (const type of resistances.immuneTo || []) immuneStates.add(type);
+    effects.stunProtectionTime = resistances.stunProtection || GLOBAL.stunProtection;
+  }
+
+  // ---- Bonus health (the Scythe's resource) -----------------
+  function setMaxHealth(value) {
+    maxHealth = value;
+    health = Math.min(health, maxHealth);
+  }
+
+  function setDamageResistance(value) {
+    damageResistance = value;
+  }
+
+  // Dodge tuning (the boss and the player differ in a boss fight).
+  function setDodgeCooldownTime(value) {
+    dodgeCooldownTime = value;
+  }
+
+  function setPuddleColor(value) {
+    puddleColorOverride = value;
+  }
+
+  function addBonusHealth(amount) {
+    bonusHealth = THREE.MathUtils.clamp(bonusHealth + amount, 0, GAME_CONFIG.bonusHealth.max);
+  }
+
+  function spendBonusHealth(amount) {
+    if (bonusHealth < amount) return false;
+    bonusHealth -= amount;
+    return true;
+  }
+
+  // A nearby soul-drained enemy feeds the user bonus health...
+  function gainFromSoulDrain(dt, opponent) {
+    if (!opponent || !opponent.getEffects) return;
+    if (opponent.getEffects().soulDrain.timer <= 0) return;
+    const bonus = GAME_CONFIG.bonusHealth;
+    const distance = Math.hypot(opponent.root.position.x - root.position.x, opponent.root.position.z - root.position.z);
+    if (distance <= bonus.nearDrainedRadius) addBonusHealth(bonus.gainPerSecondNearDrained * dt);
+  }
+
+  // ...and the Soul Aura drains anyone standing inside it. It burns bonus
+  // health while it runs and stops when the pool is empty.
+  let auraDamage = 0;
+  let auraPopup = 0;
+  let auraRadius = 0;
+
+  let auraBarrier = false;
+  // The bubble stays where it was cast; it never follows the user.
+  let auraAnchor = null;
+
+  // Start the Soul Aura. Its bubble is at its minimum at first, and every
+  // 0.1 bonus health adds 2.5% to its range - 5% once the barrier is up.
+  // The barrier itself is decided here: with 3+ bonus health it traps both
+  // fighters and speeds the owner up for the whole aura.
+  function startSoulAura() {
+    const hold = GAME_CONFIG.weapons.scythe.hold;
+    const duration = GAME_CONFIG.bonusHealth.auraDuration;
+    const activated = bonusHealth;
+
+    auraBarrier = Boolean(hold.barrier) && activated >= hold.barrier.minBonusHealth;
+    const growth = auraBarrier ? hold.barrier.sizePerBonusHealth : hold.sizePerBonusHealth;
+    auraRadius = hold.radius * (1 + growth * activated);
+    auraAnchor = { x: root.position.x, z: root.position.z };
+
+    // The bonus health converts into a timer: 3 gives 10 s, more keeps
+    // increasing at the same rate, and it never goes under 5 s.
+    const ratio = activated / duration.fullAt;
+    buffs.set('soulAura', duration.min + ratio * (duration.max - duration.min));
+    bonusHealth = 0;
+  }
+
+  function tickSoulAura(dt, opponent, popups) {
+    if ((buffs.get('soulAura') || 0) <= 0 || !opponent) {
+      if (auraMesh.visible) auraMesh.visible = false;
+      return;
+    }
+
+    const hold = GAME_CONFIG.weapons.scythe.hold;
+    const radius = auraRadius || hold.radius;
+    auraPhase += dt * 6;
+
+    // A barrier traps both fighters inside it.
+    const barrier = auraBarrier;
+    if (barrier) buffs.set('soulBarrier', 0.2);
+    else buffs.delete('soulBarrier');
+
+    // 3+ bonus health: the barrier stays where it was cast. Below that the
+    // bubble follows its user.
+    const center = auraBarrier && auraAnchor ? auraAnchor : { x: root.position.x, z: root.position.z };
+
+    // Keep the mesh in WORLD space, not inside the fighter's local space, so
+    // neither movement nor the boss's 1.75x scale can drag it along.
+    if (root.parent && auraMesh.parent !== root.parent) root.parent.add(auraMesh);
+    auraMesh.visible = true;
+    auraMesh.scale.setScalar(radius);
+    if (auraMesh.parent === root) auraMesh.position.set(0, 0.9, 0); // no scene (tests)
+    else auraMesh.position.set(center.x, 0.9, center.z);
+    auraMesh.rotation.y += dt * 1.5;
+    auraMesh.material.opacity = (barrier ? 0.14 : 0.08) + Math.abs(Math.sin(auraPhase)) * 0.06;
+
+    if (barrier) {
+      // Nobody can walk out of the barrier.
+      const keepInside = (position) => {
+        const bx = position.x - center.x;
+        const bz = position.z - center.z;
+        const length = Math.hypot(bx, bz);
+        const limit = radius - GLOBAL.playerRadius;
+        if (length <= limit || length === 0) return;
+        position.x = center.x + (bx / length) * limit;
+        position.z = center.z + (bz / length) * limit;
+      };
+      keepInside(opponent.root.position);
+      keepInside(root.position);
+    }
+
+    const distance = Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z);
+    if (distance > radius) return;
+
+    // The barrier's damage is reduced, but its owner moves faster.
+    const reduction = barrier ? 1 - hold.barrier.damageReduction : 1;
+    const dealt = hold.damagePerSecond * damageMultiplier * reduction * dt;
+    opponent.takeDamage(dealt, 'dot');
+    // Show the drain as floating numbers, like every other damage-over-time.
+    auraDamage += dealt;
+    auraPopup += dt;
+    if (auraPopup >= 0.5) {
+      // The number belongs to the opponent being drained, not the aura's owner.
+      if (popups) popups.push({ type: 'soulDrain', amount: auraDamage, target: opponent });
+      auraDamage = 0;
+      auraPopup = 0;
+    }
+  }
+
+  // End a hard control state early (the Shatter combo breaks a freeze).
+  function clearControl() {
+    effects.control = { type: null, timer: 0 };
+  }
+
+  // True while a knockback is still carrying the fighter (Skeet Shot).
+  function isKnockedBack() {
+    return knockback.remaining > 0;
+  }
+
+  // Push away from a source position, stopping at the walls.
+  // options.wallStun stuns the target if the push ends against a wall.
+  function applyKnockback(fromPosition, distance, options = {}) {
+    // Bosses barely move when hit.
+    distance *= knockbackMultiplier;
+    if (!(distance > 0)) return;
+    const dx = root.position.x - fromPosition.x;
+    const dz = root.position.z - fromPosition.z;
+    const length = Math.hypot(dx, dz);
+    knockback.x = length > 1e-6 ? dx / length : 0;
+    knockback.z = length > 1e-6 ? dz / length : 1;
+    knockback.remaining = distance;
+    knockback.speed = distance / EFFECTS.knockback.duration;
+    knockback.wallStun = options.wallStun || 0;
+    knockback.wallDamage = options.wallDamage || 0;
+    knockback.wallKnockdown = options.wallKnockdown || 0;
+  }
+
+  // Push two overlapping capsules apart evenly.
+  function resolveCollision(other) {
+    let dx = other.root.position.x - root.position.x;
+    let dz = other.root.position.z - root.position.z;
+    const minDistance = GLOBAL.playerRadius * 2;
+    let distance = Math.hypot(dx, dz);
+
+    if (distance >= minDistance) return;
+
+    if (distance < 1e-6) {
+      dx = 1;
+      dz = 0;
+      distance = 1;
+    }
+
+    const push = (minDistance - distance) / 2;
+    const nx = dx / distance;
+    const nz = dz / distance;
+    root.position.x -= nx * push;
+    root.position.z -= nz * push;
+    other.root.position.x += nx * push;
+    other.root.position.z += nz * push;
+  }
+
+  // Chest position in world space (damage numbers, projectiles later).
+  function chestPosition() {
+    return new THREE.Vector3(root.position.x, GLOBAL.chestHeight, root.position.z);
+  }
+
+  // Show the right weapon model in each hand, and reset its ammo.
+  function setLoadout(loadout) {
+    for (const side of ['left', 'right']) {
+      const weaponId = loadout ? loadout[side] : null;
+      const pivot = weaponPivots[side];
+      pivot.visible = Boolean(weaponId);
+
+      // Swap in the matching model (a handful of primitive meshes).
+      if (weaponModels[side]) pivot.remove(weaponModels[side]);
+      weaponModels[side] = weaponId ? buildWeaponModel(weaponId, color.getHex()) : null;
+      if (weaponModels[side]) {
+        // A bit bigger in hand; multiplying keeps any per-model stretch.
+        weaponModels[side].scale.multiplyScalar(1.25);
+        pivot.add(weaponModels[side]);
+      }
+
+      const stats = weaponId ? GAME_CONFIG.weapons[weaponId] : null;
+      // The spear is a plain Spear until Frost Coat makes it an Ice Spear.
+      weaponNames[side] = stats ? (weaponId === 'iceSpear' ? 'Spear' : stats.name) : 'Fists';
+      weaponIds[side] = weaponId;
+      const ammo = stats && stats.ammo ? stats.ammo : null;
+      ammoState[side] = {
+        value: ammo ? ammo.max : Infinity,
+        max: ammo ? ammo.max : Infinity,
+        refillEvery: ammo && ammo.refillEvery ? ammo.refillEvery : 0,
+        timer: 0,
+      };
+    }
+  }
+
+  function getAmmoState(hand) {
+    return ammoState[hand];
+  }
+
+  // Swap the cosmetic character model without touching gameplay state.
+  // `nextLook` is a resolved look (hex colors); menus/debug resolve ids first.
+  function setLook(nextLook) {
+    look = { ...look, ...nextLook };
+    for (const side of ['left', 'right']) rig.hands[side].remove(weaponPivots[side]);
+    figure.remove(rig.group);
+    rig = buildCharacter(look);
+    figure.add(rig.group);
+    for (const side of ['left', 'right']) rig.hands[side].add(weaponPivots[side]);
+    color.set(look.topColor);
+    // The ring under the fighter uses the same outline color.
+    ring.material.color.set(look.weaponColor);
+  }
+
+  // Brief feedback message, read by the HUD.
+  function setNotice(text) {
+    notice.text = text;
+    notice.timer = 1.2;
+  }
+
+  function getNotice() {
+    return notice.timer > 0 ? notice.text : '';
+  }
+
+  function useAmmo(hand) {
+    const ammo = ammoState[hand];
+    if (ammo.value !== Infinity) ammo.value = Math.max(0, ammo.value - 1);
+    return ammo.value;
+  }
+
+  function addAmmo(hand, amount = 1) {
+    const ammo = ammoState[hand];
+    if (ammo.value !== Infinity) ammo.value = Math.min(ammo.max, ammo.value + amount);
+    return ammo.value;
+  }
+
+  return {
+    index,
+    controls,
+    root,
+    body: figure,
+    update,
+    updateAttacks,
+    startAttack,
+    startDodge,
+    startDash,
+    beginEntrance,
+    isEntering: () => entrance.active,
+    takeDamage,
+    reset,
+    resolveCollision,
+    clampToArena,
+    resolveObstacles,
+    chestPosition,
+    setLoadout,
+    setLook,
+    getLook: () => ({ ...look }),
+    getRig: () => rig,
+    getWeaponModel: (hand) => weaponModels[hand],
+    getWeaponName: (hand) => weaponNames[hand],
+    getHandWeaponId: (hand) => weaponIds[hand],
+    getColor: () => color.getHex(),
+    // The customizable identity color used for outlines (matches pickups).
+    getOutlineColor: () => look.weaponColor,
+    getAmmoState,
+    useAmmo,
+    addAmmo,
+    setNotice,
+    getNotice,
+    getCooldown: (hand) => {
+      // The HUD chip shows the longest running cooldown for that hand.
+      let longest = 0;
+      for (const [id, time] of cooldowns) {
+        if (id.startsWith(`${hand}:`)) longest = Math.max(longest, time);
+      }
+      return longest;
+    },
+    getAttackCooldown: (hand) => attackCooldowns[hand],
+    getAttackInfo: (hand) => {
+      const attack = attacks[hand];
+      if (!attack) return null;
+      return {
+        weaponId: attack.weaponId,
+        elapsed: attack.elapsed,
+        windUp: attack.windUp,
+        duration: attack.duration,
+        phase: attack.elapsed < attack.windUp ? 'windup' : 'swing',
+      };
+    },
+    applyEffect: applyEffectToPlayer,
+    applyControl: applyControlToPlayer,
+    clearControl,
+    isKnockedBack,
+    setMaxHealth,
+    setDamageResistance,
+    setDodgeCooldownTime,
+    setPuddleColor,
+    applyResistances,
+    addBonusHealth,
+    spendBonusHealth,
+    startSoulAura,
+    getBonusHealth: () => bonusHealth,
+    applyKnockback,
+    startCharge,
+    releaseCharge,
+    getCharge,
+    setBuff,
+    getBuff,
+    clearBuff,
+    tryCooldown,
+    setCooldown,
+    tryAttackCooldown,
+    disarmHand,
+    tryBlock,
+    tryParry,
+    dashTowards,
+    teleportBehind,
+    getEffects: () => effects,
+    getMoveMultiplier: () => getMoveMultiplier(effects),
+    getStatusList: () => getStatusList(effects),
+    getDotDps: () => ({ ...lastDps }),
+    isKo: () => ko,
+    isAttacking: () => Boolean(attacks.left || attacks.right),
+    getAttackingHands: () => ['left', 'right'].filter((hand) => attacks[hand]),
+    isInvulnerable: () => slide.timeLeft > 0 || (buffs.get('invincible') || 0) > 0,
+    isPuddle,
+    getDodgeCooldown: () => dodgeCooldown,
+    getVelocity: () => moveVelocity,
+    // Boss-phase modifiers (1 outside a boss fight). The Soul Barrier adds
+    // its own small damage bonus on top.
+    get damageMultiplier() {
+      const barrierBuff = (buffs.get('soulBarrier') || 0) > 0
+        ? 1 + GAME_CONFIG.weapons.scythe.hold.barrier.damageBuff
+        : 1;
+      return damageMultiplier * barrierBuff;
+    },
+    set damageMultiplier(value) { damageMultiplier = value; },
+    get windUpMultiplier() { return windUpMultiplier; },
+    set windUpMultiplier(value) { windUpMultiplier = value; },
+    get cooldownMultiplier() { return cooldownMultiplier; },
+    set cooldownMultiplier(value) { cooldownMultiplier = value; },
+    get health() {
+      return health;
+    },
+    get maxHealth() {
+      return maxHealth;
+    },
+    get speedMultiplier() {
+      return speedMultiplier;
+    },
+    set speedMultiplier(value) {
+      speedMultiplier = value;
+    },
+  };
+}

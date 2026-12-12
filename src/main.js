@@ -1,0 +1,1015 @@
+// Boot: renderer, scene, camera, arena, players, HUD, match state and loop.
+// Milestone 4: Sword melee, damage, rounds, timer, KO and results.
+
+import * as THREE from 'three';
+import { createLoop } from './core/loop.js';
+import { createAudio } from './core/audio.js';
+import { createCamera, updateCamera } from './core/camera.js';
+import { createInput } from './core/input.js';
+import { createArena } from './world/arena.js';
+import { createHazardSystem } from './world/hazards.js';
+import { resolveMap, resolveBossArena } from './world/maps.js';
+import { createPlayer } from './entities/player.js';
+import { createTouchControls } from './ui/touch.js';
+import { createHud } from './ui/hud.js';
+import { createWeaponSelect, rollLoadout } from './ui/menus.js';
+import { createMapSelect } from './ui/mapSelect.js';
+import { loadSaved, saveSaved } from './ui/storage.js';
+import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect } from './ui/screens.js';
+import { createCustomizeScreen, loadLooks } from './ui/customize.js';
+import { createPreviewScene } from './ui/preview.js';
+import { createBot } from './ai/bot.js';
+import { createZoneSystem } from './world/zones.js';
+import { createProjectileSystem } from './entities/projectile.js';
+import { createPickupSystem } from './entities/pickup.js';
+import { createCorpseSystem } from './entities/corpse.js';
+import { createBurstSystem } from './entities/burst.js';
+import { handleGesture, resolveSwing, normalizeLoadout, twoHandedHand, WEAPONS, resetWeaponState } from './combat/weapons.js';
+import { createComboSystem } from './combat/combos.js';
+import { resolveLook } from './entities/character.js';
+
+const app = document.getElementById('app');
+
+// ------------------------------------------------------------
+// Renderer
+// ------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+app.appendChild(renderer.domElement);
+
+// ------------------------------------------------------------
+// Scene + players
+// ------------------------------------------------------------
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0906);
+scene.fog = new THREE.FogExp2(0x0b0906, 0.012);
+
+const camera = createCamera(window.innerWidth / window.innerHeight);
+const arena = createArena(scene);
+const hazards = createHazardSystem(scene);
+const zones = createZoneSystem(scene);
+const projectiles = createProjectileSystem(scene);
+const pickups = createPickupSystem(scene);
+const corpses = createCorpseSystem(scene);
+const bursts = createBurstSystem(scene);
+
+// The selected map drives the arena geometry, hazards and sky color.
+let currentMap = resolveMap(loadSaved('map', 'classic'));
+let randomMap = false; // the map is re-picked every round when Random was chosen
+function applyMap(mapDef) {
+  currentMap = mapDef;
+  arena.applyMap(mapDef);
+  hazards.rebuild(mapDef, arena);
+  scene.background.set(mapDef.theme.sky);
+  scene.fog.color.set(mapDef.theme.sky);
+}
+applyMap(currentMap);
+
+// Everything a fighter can retrieve: pickups on the floor plus thrown weapons
+// still stuck in someone (the bot walks to those too).
+function retrievableWeapons() {
+  return [
+    ...pickups.list,
+    ...projectiles.list
+      .filter((projectile) => projectile.stickTo && projectile.stuckAttached)
+      .map((projectile) => ({
+        x: projectile.stickTo.root.position.x,
+        z: projectile.stickTo.root.position.z,
+        data: { owner: projectile.owner, weaponId: projectile.type },
+      })),
+  ];
+}
+
+// Permanent floor cracks from hammer impacts - cleared when the round resets.
+const crackGroup = new THREE.Group();
+scene.add(crackGroup);
+function spawnCrack(x, z, onWall = false) {
+  const crack = new THREE.Group();
+  const material = new THREE.MeshBasicMaterial({ color: 0x140d08, transparent: true, opacity: 0.8 });
+  const bounds = arena.bounds;
+  const onX = Math.abs(Math.abs(x) - bounds.halfWidth) < Math.abs(Math.abs(z) - bounds.halfDepth);
+  if (onWall) {
+    // Vertical crack on the wall face, at body height.
+    crack.position.set(x, 1.3, z);
+    crack.rotation.y = onX ? Math.PI / 2 : 0;
+  } else {
+    crack.position.set(x, 0.03, z);
+  }
+  for (let i = 0; i < 7; i += 1) {
+    const length = 0.5 + Math.random() * 0.9;
+    const angle = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+    const shard = onWall
+      ? new THREE.Mesh(new THREE.BoxGeometry(0.04 + Math.random() * 0.05, length, 0.01), material)
+      : new THREE.Mesh(new THREE.BoxGeometry(0.04 + Math.random() * 0.05, 0.01, length), material);
+    if (onWall) {
+      shard.position.set(Math.sin(angle) * (length / 2), Math.cos(angle) * (length / 2), 0);
+      shard.rotation.z = angle;
+    } else {
+      shard.position.set(Math.sin(angle) * (length / 2), 0, Math.cos(angle) * (length / 2));
+      shard.rotation.y = angle;
+    }
+    crack.add(shard);
+  }
+  crackGroup.add(crack);
+}
+
+// Chain-shot wrap: the balls and chain orbit the victim before they slam.
+const wraps = [];
+function spawnWrap(target, wrapTime, holdTime) {
+  const mesh = new THREE.Group();
+  const ballMat = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, metalness: 0.8, roughness: 0.35 });
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.8, roughness: 0.4 });
+  for (const side of [-1, 1]) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), ballMat);
+    ball.position.set(side * 0.55, 0.9, 0);
+    mesh.add(ball);
+  }
+  for (let i = 0; i < 3; i += 1) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.52 - i * 0.03, 0.022, 6, 16), chainMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.5 + i * 0.35;
+    mesh.add(ring);
+  }
+  target.root.add(mesh);
+  wraps.push({ mesh, target, timeLeft: wrapTime + holdTime, spinLeft: wrapTime });
+}
+
+// Short one-shot timers (rapid-fire volleys and the like).
+const timers = [];
+function schedule(fn, delay) {
+  timers.push({ time: delay, fn });
+}
+const tangleCoils = [];
+function spawnTangle(target, duration) {
+  const mesh = new THREE.Group();
+  const material = new THREE.MeshStandardMaterial({ color: 0x8a5a2a, roughness: 0.7, emissive: 0x2a1a0a });
+  for (let i = 0; i < 4; i += 1) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55 - i * 0.04, 0.035, 8, 16), material);
+    ring.rotation.x = Math.PI / 2;
+    ring.rotation.z = i * 0.7;
+    ring.position.y = 0.3 + i * 0.27;
+    mesh.add(ring);
+  }
+  target.root.add(mesh);
+  tangleCoils.push({ mesh, target, timeLeft: duration });
+}
+
+
+const input = createInput(window);
+const touchControls = createTouchControls(input); // on-screen pads on touch devices
+const audio = createAudio();
+const players = GAME_CONFIG.arena.spawns.map((spawn, index) => createPlayer(index, spawn, input));
+for (const player of players) scene.add(player.root);
+
+const loadouts = players.map(() => ({ left: 'swords', right: 'swords' }));
+const [first, second] = players;
+// The AI driving P2 in Player vs Bot mode (null otherwise).
+let bot = null;
+// Fighters who picked the RANDOM option get new weapons every round.
+const savedLoadouts = loadSaved('loadouts', null);
+const randomLoadouts = [0, 1].map((index) => Boolean(savedLoadouts && savedLoadouts[index] && savedLoadouts[index].random));
+
+// ------------------------------------------------------------
+// Match state machine: fight -> ko -> next round / results
+// ------------------------------------------------------------
+const match = {
+  round: 1,
+  wins: [0, 0],
+  timeLeft: GAME_CONFIG.global.roundTime,
+  // 'title' | 'mode' | 'difficulty' | 'customize' | 'select' | 'map' |
+  // 'entrance' | 'fight' | 'ko' | 'results'
+  state: 'title',
+  paused: false,
+  // Game mode and bot difficulty are chosen before customizing.
+  mode: GAME_CONFIG.modes[loadSaved('mode', 'pvp')] && loadSaved('mode', 'pvp') !== 'boss' ? loadSaved('mode', 'pvp') : 'pvp',
+  difficulty: GAME_CONFIG.bots.difficulties[loadSaved('difficulty', GAME_CONFIG.modes.pvbot.defaultDifficulty)]
+    ? loadSaved('difficulty', GAME_CONFIG.modes.pvbot.defaultDifficulty)
+    : GAME_CONFIG.modes.pvbot.defaultDifficulty,
+  entranceTimer: 0,
+  koTimer: 0,
+  slowMo: 0,
+  winner: null,
+  // Boss fight state.
+  bossPhase: 1,
+  bossRoar: 0,
+};
+
+// Corpses waiting for the next round.
+const pendingCorpses = [];
+
+// Consecutive-hit counter per attacker (shown as "x2" on damage numbers).
+const hitCombos = players.map(() => ({ count: 0, timer: 0 }));
+
+const hud = createHud(camera, {
+  onRematch: () => restartMatch(),
+  onChangeWeapons: () => openWeaponSelect(),
+  onCustomize: () => openCustomize(),
+  onMaps: () => openMapSelect('quick'),
+  onModes: () => openModeSelect(),
+});
+
+// Combos (Milestone 11): 1H weapon-pair bonuses with a per-combo cooldown and
+// a ready glow above the fighter.
+const combos = createComboSystem({
+  popup: (text, position) => hud.spawnPopup(text, position),
+});
+
+// The health bar color is part of each fighter's customization.
+function applyIdentityColors() {
+  players.forEach((player, index) => hud.setHealthColor(index, player.getLook().healthColor));
+}
+
+// Wipe the arena back to a clean slate when setting up a new match.
+function resetArena() {  hud.hideResults();
+  match.round = 1;
+  match.wins = [0, 0];
+  projectiles.clear();
+  pickups.clear();
+  corpses.clear();
+  crackGroup.clear();
+  pendingCorpses.length = 0;
+}
+
+// Freeze the match, reset it, and reopen the weapon picker.
+// (The WEAPONS button doubles as a restart.)
+function openWeaponSelect() {
+  resetArena();
+  match.state = 'select';
+  openWeaponPicker();
+}
+
+// Open the weapon picker; a boss fight only lets P1 pick.
+function openWeaponPicker() {
+  weaponSelect.open(match.mode === 'boss');
+}
+
+// Open the customization screen (from the title, the results, or weapon select).
+function openCustomize() {
+  resetArena();
+  showCustomize();
+}
+
+// Show the customize screen without touching the arena (used when returning
+// from the map menu). In bot mode the second panel styles the bot; a boss
+// fight only customizes P1.
+function showCustomize() {
+  match.state = 'customize';
+  const labels = match.mode === 'pvbot' ? ['PLAYER 1', 'BOT'] : ['PLAYER 1', 'PLAYER 2'];
+  customize.open(labels, match.mode === 'boss');
+}
+
+// Mode switching from the quick actions: wipe the arena, show the mode menu.
+function openModeSelect() {
+  resetArena();
+  match.state = 'mode';
+  modeSelect.open();
+}
+
+const weaponSelect = createWeaponSelect(document.body, {
+  onStart: (picked) => {
+    picked.forEach((loadout, index) => {
+      // A boss fight only picks P1's weapons; the boss keeps its Scythe.
+      if (match.mode === 'boss' && index === 1) return;
+      // Remember who chose the RANDOM option: they get a new set every round.
+      randomLoadouts[index] = Boolean(loadout.random);
+      loadouts[index] = normalizeLoadout(loadout);
+      players[index].setLoadout(loadouts[index]);
+      // A 2H weapon answers to both hands; only hands with a double-tap move wait.
+      const twoHand = twoHandedHand(loadouts[index]);
+      for (const hand of ['left', 'right']) {
+        const weaponId = loadouts[index][twoHand || hand];
+        input.configureHand(index, hand, { hasDoubleTap: Boolean(WEAPONS[weaponId] && WEAPONS[weaponId].onDoubleTap) });
+      }
+    });
+    // 2H weapons hide the extra touch attack button.
+    touchControls?.setLoadouts(loadouts);
+    // The keypress that dismissed the picker must not become an attack.
+    input.resetGestures();
+    match.round = 1;
+    match.wins = [0, 0];
+    hud.hideResults();
+    // Next: choose the battlefield (boss mode has a fixed arena).
+    startMatch();
+  },
+  onBack: () => openCustomize(),
+});
+
+// After the weapons are chosen: the map menu, or straight into the boss arena.
+function startMatch() {
+  if (match.mode === 'boss') {
+    applyMap(resolveBossArena());
+    resetRound();
+  } else {
+    openMapSelect('select');
+  }
+}
+
+// Where the map menu returns: 'select' (weapon flow), 'quick' (the MAPS quick
+// button: back to the round) or 'customize'.
+let mapReturnTo = 'select';
+let mapReturnState = 'select';
+
+function openMapSelect(returnTo = 'select') {
+  mapReturnTo = returnTo;
+  mapReturnState = match.state;
+  // The results overlay would cover the map menu.
+  if (match.state === 'results') hud.hideResults();
+  match.state = 'map';
+  mapSelect.open();
+}
+
+const mapSelect = createMapSelect(document.body, {
+  onStart: (mapId) => {
+    saveSaved('map', mapId);
+    // The battlefield resets when the map changes.
+    resetArena();
+    randomMap = mapId === 'random';
+    applyMap(resolveMap(mapId));
+    if (mapReturnTo === 'customize') {
+      showCustomize();
+    } else {
+      resetRound();
+    }
+  },
+  onBack: () => {
+    if (mapReturnTo === 'customize') {
+      showCustomize();
+    } else if (mapReturnTo === 'quick') {
+      // Nothing was reset while browsing: resume exactly where we left off.
+      match.state = mapReturnState;
+      // Coming back from a results screen: put the overlay back.
+      if (mapReturnState === 'results') hud.showResults(match.winner);
+    } else {
+      match.state = 'select';
+      openWeaponPicker();
+    }
+  },
+});
+
+// ---- Menus (Milestone 13): title -> customize -> weapon select -> fight ----
+const preview = createPreviewScene();
+preview.resize(window.innerWidth / window.innerHeight);
+
+const customize = createCustomizeScreen(document.body, {
+  preview,
+  onDone: (looks) => {
+    // Apply the chosen outfits to the fighters (cosmetic only).
+    looks.forEach((look, index) => players[index].setLook(resolveLook(look)));
+    applyIdentityColors();
+    match.state = 'select';
+    openWeaponPicker();
+  },
+  onBack: () => {
+    match.state = 'mode';
+    modeSelect.open();
+  },
+});
+
+const titleScreen = createTitleScreen(document.body, {
+  onFight: () => {
+    titleScreen.close();
+    match.state = 'mode';
+    modeSelect.open();
+  },
+});
+
+// ---- Mode and difficulty (chosen before customizing) ------
+const modeSelect = createModeSelect(document.body, {
+  onChoose: (modeId) => {
+    match.mode = modeId;
+    saveSaved('mode', modeId);
+    if (GAME_CONFIG.modes[modeId].difficultySelect) {
+      match.state = 'difficulty';
+      difficultySelect.open();
+    } else {
+      openCustomize();
+    }
+  },
+  onBack: () => {
+    match.state = 'title';
+    titleScreen.open();
+  },
+});
+
+const difficultySelect = createDifficultySelect(document.body, {
+  onChoose: (difficulty) => {
+    match.difficulty = difficulty;
+    saveSaved('difficulty', difficulty);
+    openCustomize();
+  },
+  onBack: () => {
+    match.state = 'mode';
+    modeSelect.open();
+  },
+});
+
+const pauseMenu = createPauseMenu(document.body, {
+  onResume: () => {
+    pauseMenu.close();
+    match.paused = false;
+  },
+  onRestart: () => {
+    pauseMenu.close();
+    match.paused = false;
+    resetRound();
+  },
+  onQuit: () => {
+    pauseMenu.close();
+    match.paused = false;
+    hud.hideResults();
+    match.state = 'title';
+    titleScreen.open();
+  },
+});
+
+// On-screen pause button (left side). It freezes the fight and players, the
+// same as pressing Esc.
+const pauseButton = document.createElement('button');
+pauseButton.id = 'pause-button';
+pauseButton.type = 'button';
+pauseButton.textContent = '\u275A\u275A';
+pauseButton.title = 'Pause (Esc)';
+pauseButton.addEventListener('click', () => togglePause());
+document.body.appendChild(pauseButton);
+
+function togglePause() {
+  const live = match.state === 'entrance' || match.state === 'fight' || match.state === 'ko';
+  if (!live) return;
+  match.paused = !match.paused;
+  if (match.paused) pauseMenu.open();
+  else pauseMenu.close();
+  pauseButton.classList.toggle('is-paused', match.paused);
+}
+
+function resetRound(bannerText) {
+  // A randomized map is re-picked every round.
+  if (randomMap) applyMap(resolveMap('random'));
+  // A fighter who picked the RANDOM option gets new weapons every round.
+  loadouts.forEach((loadout, index) => {
+    if (!randomLoadouts[index]) return;
+    if (match.mode === 'boss' && index === 1) return;
+    loadouts[index] = normalizeLoadout(rollLoadout());
+  });
+
+  const bossMode = match.mode === 'boss';
+  const boss = GAME_CONFIG.boss.soulRipper;
+  for (const [index, player] of players.entries()) {
+    // The boss has more health than a player (config).
+    player.setMaxHealth(bossMode && index === 1 ? boss.maxHealth : GAME_CONFIG.global.maxHealth);
+    player.reset(currentMap.spawn[index === 0 ? 'p1' : 'p2']);
+    // Reload every hand and clear thrown weapons still lying around.
+    player.setLoadout(loadouts[index]);
+    // The loadout may have been re-rolled this round: reconfigure gestures.
+    const twoHand = twoHandedHand(loadouts[index]);
+    for (const hand of ['left', 'right']) {
+      const weaponId = loadouts[index][twoHand || hand];
+      input.configureHand(index, hand, { hasDoubleTap: Boolean(WEAPONS[weaponId] && WEAPONS[weaponId].onDoubleTap) });
+    }
+  }
+
+  // Player vs Bot / Boss: the AI takes over P2 for this round.
+  if (bossMode) {
+    // The Soul Ripper: fixed look, bigger body, the Scythe, boss AI.
+    players[1].setLook(resolveLook(boss.look));
+    players[1].root.scale.setScalar(boss.scale);
+    players[1].setDamageResistance(boss.damageResistance || 0);
+    // Boss resistances: shorter control, less knockback, immune to sleep/disarm.
+    players[1].applyResistances(boss.resistances);
+    // Slide tuning: the boss's puddle is purple and cools down in 4 s; the
+    // player's slides in 3.5 s.
+    const puddle = GAME_CONFIG.weapons.scythe.puddle;
+    players[0].setDodgeCooldownTime(puddle.playerCooldown);
+    players[1].setDodgeCooldownTime(puddle.bossCooldown);
+    players[1].setPuddleColor(puddle.bossColor);
+    loadouts[1] = { left: null, right: 'scythe' };
+    players[1].setLoadout(loadouts[1]);
+    bot = createBot({
+      input,
+      controls: GAME_CONFIG.controls.p2,
+      difficulty: boss.ai,
+      bounds: arena.bounds,
+      getLoadout: () => loadouts[1],
+      getPickups: retrievableWeapons,
+      getDangerZones: () => hazards.getDangerZones(),
+        getObstacles: () => arena.obstacles,
+        getConveyors: () => hazards.getConveyors(),
+    });
+    match.bossPhase = 1;
+    match.bossRoar = 0;
+    // The boss bar is purple whatever the fighters' customization is.
+    applyIdentityColors();
+    hud.setHealthColor(1, boss.hud.healthBarColor || '#8a3aff');
+    hud.setPlayerLabel(0, 'PLAYER 1', '');
+    hud.setPlayerLabel(1, boss.name, 'BOSS');
+  } else {
+    players[1].root.scale.setScalar(1);
+    players[1].setDamageResistance(0);
+    players[1].applyResistances({});
+    // Normal slides for everyone outside a boss fight.
+    players[0].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
+    players[1].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
+    players[1].setPuddleColor(null);
+    // Restore both fighters' own looks (the boss look is boss-only).
+    const savedLooks = loadLooks();
+    players.forEach((player, index) => player.setLook(resolveLook(savedLooks[index])));
+    applyIdentityColors();
+    bot = match.mode === 'pvbot'
+      ? createBot({
+          input,
+          controls: GAME_CONFIG.controls.p2,
+          difficulty: match.difficulty,
+          bounds: arena.bounds,
+          getLoadout: () => loadouts[1],
+          getPickups: retrievableWeapons,
+          getDangerZones: () => hazards.getDangerZones(),
+        getObstacles: () => arena.obstacles,
+        getConveyors: () => hazards.getConveyors(),
+        })
+      : null;
+    hud.setPlayerLabel(0, 'PLAYER 1', '');
+    if (bot) hud.setPlayerLabel(1, GAME_CONFIG.bots.names[match.difficulty], 'BOT');
+    else hud.setPlayerLabel(1, 'PLAYER 2', '');
+  }
+  projectiles.clear();
+  pickups.clear();
+  crackGroup.clear(); // cracks only last for their round
+  for (const coil of tangleCoils) coil.target.root.remove(coil.mesh);
+  tangleCoils.length = 0;
+  for (const wrap of wraps) wrap.target.root.remove(wrap.mesh);
+  wraps.length = 0;
+  timers.length = 0;
+  combos.reset();
+  resetWeaponState(); // loaded cannon shots and bow draws don't survive a round
+  hazards.reset(); // map timers, broken pillars and hit sets start fresh
+
+  // Corpses from earlier rounds stay in the arena while the next one starts.
+  for (const corpse of pendingCorpses) {
+    corpses.spawn(corpse.x, corpse.z, corpse.look, corpse.outline);
+  }
+  pendingCorpses.length = 0;
+
+  match.timeLeft = GAME_CONFIG.global.roundTime;
+  match.state = 'entrance';
+  // The boss intro is longer than a normal round entrance.
+  match.entranceTimer = bossMode ? boss.hud.introTime : 1.35;
+  match.koTimer = 0;
+  match.slowMo = 0;
+  match.winner = null;
+  for (const combo of hitCombos) {
+    combo.count = 0;
+    combo.timer = 0;
+  }
+
+  // Both fighters march in through the gates on the east and west walls.
+  const gateX = arena.bounds.halfWidth - 0.35;
+  const entranceTime = bossMode ? boss.hud.introTime : 1.35;
+  players[0].beginEntrance(new THREE.Vector3(-gateX, 0, 0), entranceTime);
+  players[1].beginEntrance(new THREE.Vector3(gateX, 0, 0), entranceTime);
+  arena.cheer(1);
+  audio.crowd(); // the crowd roars as the fighters enter
+  arena.gates.open(); // the gates stand open for the entrance
+
+  hud.setRound(match.round);
+  hud.setRoundWins(0, match.wins[0]);
+  hud.setRoundWins(1, match.wins[1]);
+  hud.showBanner(bannerText || (bossMode ? boss.name : `ROUND ${match.round}`));
+}
+
+function restartMatch() {
+  match.round = 1;
+  match.wins = [0, 0];
+  corpses.clear();
+  pendingCorpses.length = 0;
+  hud.hideResults();
+  resetRound();
+}
+
+// A player hit 0 health (or the clock ran out): celebrate the KO beat first.
+function endRound(winnerIndex) {
+  match.state = 'ko';
+  match.winner = winnerIndex;
+  match.koTimer = 1.5;
+  match.slowMo = 0.5; // spec: 0.5 s slow-motion on KO
+  arena.cheer(1);
+  audio.crowd();
+  audio.victory();
+  hud.showBanner('K.O.', 1.2);
+}
+
+// After the KO beat: award the round, then continue or end the match.
+function finishRound() {
+  // The boss fight is one fight, not best of three. Beating it unlocks the
+  // Scythe for the player.
+  if (match.mode === 'boss') {
+    if (match.winner === 0) saveSaved('scytheUnlocked', true);
+    match.state = 'results';
+    const bossHud = GAME_CONFIG.boss.soulRipper.hud;
+    hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
+    return;
+  }
+
+  match.wins[match.winner] += 1;
+  hud.setRoundWins(0, match.wins[0]);
+  hud.setRoundWins(1, match.wins[1]);
+
+  if (match.wins[match.winner] >= GAME_CONFIG.global.roundsToWin) {
+    match.state = 'results';
+    hud.showResults(match.winner);
+  } else {
+    match.round += 1;
+    resetRound();
+  }
+}
+
+// ------------------------------------------------------------
+// Input -> weapons
+// ------------------------------------------------------------
+function processInput() {
+  const events = input.consumeEvents();
+  if (events.length) audio.unlock(); // browsers need a user gesture first
+
+  if (match.state !== 'fight') return;
+  for (const event of events) {
+    if (event.type === 'dodge') {
+      const dodger = players[event.player];
+      if (dodger.startDodge(players[1 - event.player], event.axis)) {
+        bursts.spawn(dodger.root.position.x, dodger.root.position.z, dodger.getColor());
+        audio.slide();
+      }
+      continue;
+    }
+
+    const player = players[event.player];
+    const loadout = loadouts[event.player];
+    // A 2H weapon answers to gestures from either hand.
+    const hand = twoHandedHand(loadout) || event.hand;
+    // A blocking shield pins the other hand.
+    const other = hand === 'left' ? 'right' : 'left';
+    if ((player.getBuff(`block:${other}`) || 0) > 0) continue;
+    const weaponId = loadout[hand];
+    handleGesture(
+      {
+        player,
+        opponent: players[1 - event.player],
+        hand,
+        weaponId,
+        stats: weaponId ? GAME_CONFIG.weapons[weaponId] : null,
+        loadout,
+        bounds: arena.bounds,
+        zones,
+        projectiles,
+        pickups,
+        audio,
+        combos,
+        burst: (x, z, color) => bursts.spawn(x, z, color),
+        crack: spawnCrack,
+        tangleVisual: spawnTangle,
+        wrapVisual: spawnWrap,
+        schedule,
+        onDamage: (info) => hud.spawnDamageNumber(info.position, info.amount, null, info.type || 'regular'),
+      },
+      event.type
+    );
+  }
+}
+
+// Damage numbers are the first consumer of hit events. Each direct hit also
+// bumps the attacker's consecutive-hit counter.
+function onDamage(attacker, { target, amount, position, type = 'regular' }) {
+  const combo = hitCombos[attacker.index];
+  combo.count += 1;
+  combo.timer = GAME_CONFIG.global.hitComboWindow;
+  arena.cheer(0.5);
+  audio.hit();
+  if (target) {
+    const status = target.getStatusList().find((entry) => ['bleed', 'poison', 'burn', 'frost', 'freezing', 'frozen'].includes(entry.type));
+    if (status) audio.status(status.type);
+  }
+  if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, combo.count);
+}
+
+// ------------------------------------------------------------
+// Resize
+// ------------------------------------------------------------
+function resize() {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  renderer.setSize(width, height);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  preview.resize(width / height);
+}
+window.addEventListener('resize', resize);
+
+// Esc pauses a live round. Menus handle their own Esc while they are open.
+window.addEventListener('keydown', (event) => {
+  // F4 (boss only): jump The Soul Ripper to its next phase, for testing.
+  if (event.code === 'F4' && match.mode === 'boss') {
+    const phases = GAME_CONFIG.boss.soulRipper.phases;
+    const next = phases.find((phase) => phase.id === match.bossPhase + 1);
+    if (next) {
+      match.bossPhase = next.id;
+      match.bossRoar = GAME_CONFIG.boss.soulRipper.phaseTransition.roarTime;
+      players[1].setBuff('invincible', match.bossRoar);
+      hud.showBanner(`PHASE ${next.id}: ${next.name}`, 1.5);
+    }
+    event.preventDefault();
+    return;
+  }
+
+  if (event.code !== 'Escape') return;
+  togglePause();
+  event.preventDefault();
+});
+
+// ------------------------------------------------------------
+// Frame update
+// ------------------------------------------------------------
+const focus = new THREE.Vector3();
+let hudHidden = false;
+
+function update(dt, time) {
+  arena.update(dt, time);
+  input.update(dt);
+
+  // In bot/boss modes P2 belongs to the AI while the round is live: that
+  // slot's keyboard and touch pad are dead.
+  const botLive = (match.mode === 'pvbot' || match.mode === 'boss')
+    && (match.state === 'entrance' || match.state === 'fight' || match.state === 'ko');
+  input.setPlayerKeyboardEnabled(1, !botLive);
+  touchControls?.setPlayerEnabled(1, !botLive);
+
+  // The HUD only belongs to a live match: hide it under full-screen menus.
+  const menuOpen = match.state === 'title' || match.state === 'customize' || match.state === 'select'
+    || match.state === 'map' || match.state === 'mode' || match.state === 'difficulty';
+  if (menuOpen !== hudHidden) {
+    hudHidden = menuOpen;
+    hud.setVisible(!menuOpen);
+  }
+
+  // Customize screen: draw the rotating fighter previews instead of the arena.
+  if (match.state === 'customize') {
+    preview.update(dt);
+    renderer.render(preview.scene, preview.camera);
+    return;
+  }
+
+  // Paused: freeze the fight but keep drawing the last frame.
+  if (match.paused) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // The bot presses its virtual buttons through the same input system.
+  if (bot && match.state === 'fight' && match.bossRoar <= 0) bot.update(dt, players[1], players[0]);
+  else if (bot) bot.stop();
+
+  processInput();
+
+  // Slow motion shortens the combat step, not the match timers.
+  let step = dt;
+  if (match.slowMo > 0) {
+    match.slowMo = Math.max(0, match.slowMo - dt);
+    step = dt * 0.5;
+  }
+
+  if (match.state === 'entrance') {
+    match.entranceTimer -= dt;
+    if (match.entranceTimer <= 0) {
+      match.state = 'fight';
+      hud.showBanner('FIGHT!', 1);
+      // The fighters are inside: drop the portcullises behind them.
+      arena.gates.close();
+      audio.gate();
+    }
+  }
+
+  if (match.state === 'fight' && match.mode !== 'boss') {
+    match.timeLeft = Math.max(0, match.timeLeft - dt);
+  }
+
+  // Boss phases: at 66% / 33% health it roars (invulnerable, no actions).
+  if (match.mode === 'boss' && match.state === 'fight') {
+    if (match.bossRoar > 0) {
+      match.bossRoar = Math.max(0, match.bossRoar - dt);
+      if (match.bossRoar === 0) players[1].clearBuff('invincible');
+    } else {
+      const bossPlayer = players[1];
+      const percent = (bossPlayer.health / bossPlayer.maxHealth) * 100;
+      const phases = GAME_CONFIG.boss.soulRipper.phases;
+      const phase = [...phases].reverse().find((entry) => percent <= entry.fromHealthPercent) || phases[0];
+      if (phase.id > match.bossPhase) {
+        match.bossPhase = phase.id;
+        match.bossRoar = GAME_CONFIG.boss.soulRipper.phaseTransition.roarTime;
+        bossPlayer.setBuff('invincible', match.bossRoar);
+        hud.showBanner(`PHASE ${phase.id}: ${phase.name}`, 1.5);
+      }
+    }
+  }
+
+  // While choosing weapons or sitting in a menu the fighters stand still in
+  // the arena behind it.
+  const inMenu = match.state === 'select' || match.state === 'title' || match.state === 'map'
+    || match.state === 'mode' || match.state === 'difficulty';
+  if (!inMenu) {
+    const dotPopups = [];
+    for (const [index, player] of players.entries()) {
+      for (const popup of player.update(step, players[1 - index], arena.bounds)) {
+        dotPopups.push({ player, popup });
+      }
+    }
+    for (const { player, popup } of dotPopups) {
+      // Aura numbers pop on the opponent; everything else on its owner.
+      const position = popup.target ? popup.target.chestPosition() : player.chestPosition();
+      hud.spawnDamageNumber(position, popup.amount, null, popup.type);
+    }
+
+    first.resolveCollision(second);
+    first.clampToArena(arena.bounds);
+    second.clampToArena(arena.bounds);
+    for (const player of players) {
+      if (!player.isEntering()) player.resolveObstacles(arena.obstacles);
+    }
+
+    // Landed swings (one hit per swing is enforced inside the player).
+    for (const player of players) {
+      for (const swing of player.updateAttacks(step)) {
+        resolveSwing(player, players[1 - player.index], swing, (info) => onDamage(player, info), combos);
+      }
+    }
+
+    // Ground zones tick their effects on anyone standing in them.
+    zones.update(step, players);
+
+    // Map hazards: geysers, spikes, mud, wind, conveyors, ice...
+    hazards.update(step, players, {
+      bounds: arena.bounds,
+      zones,
+      pickups,
+      braziers: currentMap.braziers,
+      popup: (position, amount) => hud.spawnDamageNumber(position, amount, null, 'regular'),
+    });
+
+    // The boss is a bit faster than a player, faster in later phases.
+    if (match.mode === 'boss') {
+      const boss = GAME_CONFIG.boss.soulRipper;
+      const phase = boss.phases.find((entry) => entry.id === match.bossPhase) || boss.phases[0];
+      players[1].speedMultiplier *= (boss.moveSpeed / GAME_CONFIG.global.moveSpeed) * (phase.moveSpeedMultiplier || 1);
+      // Phase buffs: more damage in phase 2, shorter wind-ups and cooldowns in phase 3.
+      players[1].damageMultiplier = phase.damageMultiplier || 1;
+      players[1].windUpMultiplier = phase.windUpMultiplier || 1;
+      players[1].cooldownMultiplier = phase.cooldownMultiplier || 1;
+      // In Frenzy it drops its guard: no damage resistance.
+      players[1].setDamageResistance(phase.id >= 3 ? 0 : (boss.damageResistance || 0));
+      // In Frenzy it stops retreating.
+      if (bot) bot.setNoRetreat(phase.id >= 3);
+    }
+
+    // Combo cooldowns, ready glow and Brick Bake checks.
+    combos.update(step, players);
+
+    // Flying weapons hit people, walls or pillars; misses become pickups.
+    projectiles.update(step, players, arena.bounds, hazards.getBlockers());
+    pickups.update(step, players, (player, data) => {
+      // Thrown weapons can only be retrieved by the fighter who threw them.
+      if (data.owner && data.owner !== player) return false;
+      // A disarmed weapon restores the dropped hands.
+      if (data.restore) {
+        for (const hand of data.hands || [data.hand]) player.clearBuff(`disarm:${hand}`);
+      }
+      player.addAmmo(data.hand, 1);
+      return true;
+    });
+    corpses.update(step, players, arena.bounds);
+    bursts.update(step);
+
+    // Fire scheduled shots (rapid volleys).
+    for (let i = timers.length - 1; i >= 0; i -= 1) {
+      timers[i].time -= step;
+      if (timers[i].time <= 0) {
+        const { fn } = timers[i];
+        timers.splice(i, 1);
+        fn();
+      }
+    }
+
+    // Chain-shot wraps spin around their victim until the balls land.
+    for (let i = wraps.length - 1; i >= 0; i -= 1) {
+      const wrap = wraps[i];
+      wrap.timeLeft -= step;
+      // Spinning stops when the balls slam home; the chain stays wrapped.
+      wrap.spinLeft -= step;
+      if (wrap.spinLeft > 0) wrap.mesh.rotation.y += step * 14;
+      if (wrap.timeLeft <= 0) {
+        wrap.target.root.remove(wrap.mesh);
+        // It drops off: ground crack and a last 5 damage.
+        spawnCrack(wrap.target.root.position.x, wrap.target.root.position.z);
+        wrap.target.takeDamage(GAME_CONFIG.weapons.cannon.ability.dropDamage);
+        wraps.splice(i, 1);
+      }
+    }
+
+    // Whip coils fade with their tangle.
+    for (let i = tangleCoils.length - 1; i >= 0; i -= 1) {
+      const coil = tangleCoils[i];
+      coil.timeLeft -= step;
+      if (coil.timeLeft <= 0) {
+        coil.target.root.remove(coil.mesh);
+        tangleCoils.splice(i, 1);
+      }
+    }
+
+  }
+
+  // Consecutive-hit counters expire after their window.
+  for (const combo of hitCombos) {
+    if (combo.count === 0) continue;
+    combo.timer = Math.max(0, combo.timer - dt);
+    if (combo.timer === 0) combo.count = 0;
+  }
+
+  // Round end conditions.
+  if (match.state === 'fight') {
+    const deadIndex = players.findIndex((player) => player.isKo());
+    if (deadIndex !== -1) {
+      // The loser's corpse stays in the arena for the next round.
+      const loser = players[deadIndex];
+      // The corpse keeps the loser's whole look. When both fighters share a
+      // skin color, an outline in the marker color keeps them apart.
+      const sameSkin = players[0].getLook().skin === players[1].getLook().skin;
+      pendingCorpses.push({
+        x: loser.root.position.x,
+        z: loser.root.position.z,
+        look: loser.getLook(),
+        outline: sameSkin ? GAME_CONFIG.customization.playerMarker[deadIndex === 0 ? 'p1' : 'p2'] : null,
+      });
+      endRound(deadIndex === 0 ? 1 : 0);
+    } else if (match.timeLeft <= 0) {
+      if (first.health === second.health) {
+        resetRound(`ROUND ${match.round} - REPLAY`);
+      } else {
+        endRound(first.health > second.health ? 0 : 1);
+      }
+    }
+  } else if (match.state === 'ko') {
+    match.koTimer -= dt;
+    if (match.koTimer <= 0) finishRound();
+  }
+
+  hud.update(dt, players, match.timeLeft);
+
+  // Camera frames the midpoint, pulling back as the players separate.
+  focus.set(
+    (first.root.position.x + second.root.position.x) / 2,
+    GAME_CONFIG.global.playerHeight / 2,
+    (first.root.position.z + second.root.position.z) / 2
+  );
+  updateCamera(camera, focus, first.root.position.distanceTo(second.root.position), dt);
+
+  renderer.render(scene, camera);
+}
+
+// Snap the camera before the first frame.
+updateCamera(camera, new THREE.Vector3(0, GAME_CONFIG.global.playerHeight / 2, 0), GAME_CONFIG.arena.size.width, 0, true);
+
+// Restore saved outfits, give both fighters their starting arms, and open
+// the title screen.
+const savedLooks = loadLooks();
+players.forEach((player, index) => player.setLook(resolveLook(savedLooks[index])));
+applyIdentityColors(); // health bar colors from customization
+players.forEach((player) => player.setLoadout({ left: 'swords', right: 'swords' }));
+titleScreen.open();
+
+const loop = createLoop(update);
+loop.start();
+
+// Debug handle for DevTools and automated checks.
+window.__WEAPON_ARENA__ = {
+  scene, camera, renderer, arena, players, input, loop, match, hud, zones, projectiles, pickups, corpses, cracks: crackGroup, tangles: tangleCoils, combos, config: GAME_CONFIG, restartMatch,
+  // Debug helper: equip a weapon mid-fight (also used by automated checks).
+  setLoadout: (playerIndex, hand, weaponId) => {
+    loadouts[playerIndex][hand] = weaponId;
+    loadouts[playerIndex] = normalizeLoadout(loadouts[playerIndex]);
+    players[playerIndex].setLoadout(loadouts[playerIndex]);
+    const twoHand = twoHandedHand(loadouts[playerIndex]);
+    for (const side of ['left', 'right']) {
+      const effective = loadouts[playerIndex][twoHand || side];
+      input.configureHand(playerIndex, side, { hasDoubleTap: Boolean(WEAPONS[effective] && WEAPONS[effective].onDoubleTap) });
+    }
+    touchControls?.setLoadouts(loadouts);
+  },
+  // Debug helper: change a fighter's cosmetic look mid-game, e.g.
+  // __WEAPON_ARENA__.setLook(0, { skin: 'blue', hat: 'wizard', top: 'robe' })
+  setLook: (playerIndex, ids) => {
+    const customization = GAME_CONFIG.customization;
+    const base = { ...customization.defaults[playerIndex === 0 ? 'p1' : 'p2'], ...ids };
+    players[playerIndex].setLook(resolveLook(base));
+    applyIdentityColors();
+  },
+};

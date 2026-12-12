@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weapon Arena</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Three.js r160, vendored locally so the game runs offline (no CDN). -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+
+  <!-- GAME_CONFIG is a classic script so every module can read the global. -->
+  <script src="game-config.js"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <footer id="hint">P1: WASD &middot; F/G attack &middot; Shift slide &nbsp;|&nbsp; P2: Arrows &middot; K/L attack &middot; Shift slide &nbsp;|&nbsp; M mute</footer>
+  <div id="file-warning" hidden>
+    <h1>Serve the game first</h1>
+    <p>Weapon Arena uses JavaScript modules, which browsers block when a page is opened straight
+       from disk (<code>file://</code>).</p>
+    <p>Open the folder in VS Code and run <strong>Live Server</strong> on <code>index.html</code>,
+       or serve it with any static server, then use the <code>http://</code> address.</p>
+  </div>
+  <div id="error-panel" hidden></div>
+  <script>
+    // Classic inline script: module scripts never run from file://, so warn here.
+    if (location.protocol === 'file:') {
+      document.getElementById('file-warning').hidden = false;
+      document.getElementById('app').style.display = 'none';
+    }
+
+    // Surface module-load and runtime errors on screen so they can be reported.
+    function showError(message) {
+      const panel = document.getElementById('error-panel');
+      panel.hidden = false;
+      panel.textContent = `Game error: ${message}`;
+    }
+    window.addEventListener('error', (event) => {
+      if (event.message) {
+        showError(`${event.message} (${event.filename || 'unknown file'}:${event.lineno || 0}:${event.colno || 0})`);
+      } else if (event.target && event.target.src) {
+        showError(`failed to load ${event.target.src}`);
+      }
+    }, true);
+    window.addEventListener('unhandledrejection', (event) => {
+      const reason = event.reason;
+      showError(reason && reason.stack ? reason.stack : reason && reason.message ? reason.message : String(reason));
+    });
+  </script>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
