@@ -21,6 +21,13 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
   let clock = 0;
   let strafeDir = Math.random() < 0.5 ? -1 : 1;
   let strafeTimer = 0;
+  // Bots ignore the player for a moment at the start of a round: they
+  // wander the arena first, then go for the player. Aggressive fighters
+  // (the boss) skip the wander and rush in.
+  let engageTimer = tuning.openingRush ? 0
+    : (tuning.engageDelay !== undefined ? tuning.engageDelay : (1 - tuning.aggression) * 3) + Math.random() * 1.5;
+  let wanderTarget = null;
+  let wanderTimer = 0;
   // Some fighters (the boss) open the round by attacking, not by circling.
   let opening = tuning.openingRush === true;
   // In its last phase the boss stops backing off.
@@ -54,9 +61,22 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     return 0.6;
   }
 
+  // A random spot to stroll to while ignoring the player, kept away from them.
+  function pickWanderTarget(opponent) {
+    const limitX = Math.max(1, bounds.halfWidth - 1.5);
+    const limitZ = Math.max(1, bounds.halfDepth - 1.5);
+    let target = { x: 0, z: 0 };
+    for (let tries = 0; tries < 6; tries += 1) {
+      target = { x: (Math.random() * 2 - 1) * limitX, z: (Math.random() * 2 - 1) * limitZ };
+      if (Math.hypot(target.x - opponent.root.position.x, target.z - opponent.root.position.z) > 3) break;
+    }
+    return target;
+  }
+
   function update(dt, self, opponent) {
     virtual.update(dt);
     clock += dt;
+    if (engageTimer > 0) engageTimer -= dt;
     thinkTimer -= dt;
     if (thinkTimer > 0) return;
     thinkTimer = tuning.thinkInterval;
@@ -89,14 +109,18 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     const dz = opponent.root.position.z - self.root.position.z;
     const distance = Math.hypot(dx, dz) || 0.001;
     const dir = { x: dx / distance, z: dz / distance };
+    // Still in the opening "ignore the player" phase?
+    const wandering = engageTimer > 0;
 
     const loadout = getLoadout();
     const hands = ['left', 'right'].filter((hand) => loadout[hand]);
     const [minRange, maxRange] = preferredRange(loadout);
 
-    // 2. Hazards: step out of warned or active danger circles.
+    // 2. Hazards: step out of warned or active danger circles. Being
+    //    inside one always makes the bot leave; how early it steers
+    //    around them on the way still scales with hazardAwareness.
     const dangerZones = getDangerZones ? getDangerZones() : [];
-    if (dangerZones.length && Math.random() < tuning.hazardAwareness) {
+    if (dangerZones.length) {
       let fleeX = 0;
       let fleeZ = 0;
       let inDanger = false;
@@ -179,8 +203,9 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       }
     }
 
-    // 6. Attack: each hand decides on its own.
-    for (const hand of hands) {
+    // 6. Attack: each hand decides on its own. A wandering bot ignores
+    //    the player for now and only strolls around.
+    if (!wandering) for (const hand of hands) {
       const weaponId = loadout[hand];
       const stats = WEAPONS[weaponId];
       if (!stats) continue;
@@ -244,7 +269,20 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       strafeDir *= -1;
     }
     let move;
-    if (opening || distance > maxRange) move = dir; // charge straight in / close in
+    if (wandering) {
+      // Ignore the player: stroll to a random spot for a bit.
+      wanderTimer -= dt;
+      let wx = wanderTarget ? wanderTarget.x - self.root.position.x : 0;
+      let wz = wanderTarget ? wanderTarget.z - self.root.position.z : 0;
+      if (!wanderTarget || wanderTimer <= 0 || Math.hypot(wx, wz) < 0.8) {
+        wanderTarget = pickWanderTarget(opponent);
+        wanderTimer = 1.2 + Math.random();
+        wx = wanderTarget.x - self.root.position.x;
+        wz = wanderTarget.z - self.root.position.z;
+      }
+      const wd = Math.hypot(wx, wz) || 1;
+      move = { x: wx / wd, z: wz / wd };
+    } else if (opening || distance > maxRange) move = dir; // charge straight in / close in
     else if (distance < minRange) move = noRetreat ? dir : { x: -dir.x, z: -dir.z }; // back off (unless frenzied)
     else move = { x: -dir.z * strafeDir * tuning.strafeSkill, z: dir.x * strafeDir * tuning.strafeSkill };
 
@@ -356,7 +394,7 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     // opponent attacks (the held direction sets where the dodge goes).
     // Every bot can dodge; the chance scales with its skill.
     const dodgeSkill = tuning.dodgeSkill !== undefined ? tuning.dodgeSkill : tuning.defendSkill;
-    if (dodgeSkill && self.getDodgeCooldown && self.getDodgeCooldown() <= 0) {
+    if (!wandering && dodgeSkill && self.getDodgeCooldown && self.getDodgeCooldown() <= 0) {
       const playerAttacking = ['left', 'right'].some((hand) => opponent.getAttackInfo(hand));
       if ((distance > maxRange * 3 || playerAttacking) && Math.random() < dodgeSkill) {
         virtual.dodge();

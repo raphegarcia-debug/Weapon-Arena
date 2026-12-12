@@ -511,19 +511,19 @@ const GAME_CONFIG = {
         name: "Easy", desc: "Slow to react and makes mistakes. Good for learning the weapons.",
         reactionTime: 0.60, thinkInterval: 0.30, aimError: 12, aggression: 0.40, abilityUseChance: 0.30,
         defendSkill: 0.15, defenseTimingError: 0.20, strafeSkill: 0.20, kiteSkill: 0.30, hazardAwareness: 0.40,
-        pickupSkill: 0.50, comboAwareness: 0.00, chargeSkill: 0.40, mistakeChance: 0.15
+        pickupSkill: 0.50, comboAwareness: 0.00, chargeSkill: 0.40, mistakeChance: 0.15, engageDelay: 2.2
       },
       medium: {
         name: "Medium", desc: "Reacts reasonably, uses abilities and defends some hits.",
         reactionTime: 0.35, thinkInterval: 0.20, aimError: 6, aggression: 0.60, abilityUseChance: 0.60,
         defendSkill: 0.40, defenseTimingError: 0.10, strafeSkill: 0.50, kiteSkill: 0.60, hazardAwareness: 0.70,
-        pickupSkill: 0.80, comboAwareness: 0.50, chargeSkill: 0.70, mistakeChance: 0.08
+        pickupSkill: 0.80, comboAwareness: 0.50, chargeSkill: 0.70, mistakeChance: 0.08, engageDelay: 1.6
       },
       hard: {
         name: "Hard", desc: "Fast reactions, accurate shots, uses abilities and combos, defends well.",
         reactionTime: 0.18, thinkInterval: 0.12, aimError: 2, aggression: 0.75, abilityUseChance: 0.85,
         defendSkill: 0.70, defenseTimingError: 0.04, strafeSkill: 0.80, kiteSkill: 0.85, hazardAwareness: 0.95,
-        pickupSkill: 1.00, comboAwareness: 0.90, chargeSkill: 0.90, mistakeChance: 0.03
+        pickupSkill: 1.00, comboAwareness: 0.90, chargeSkill: 0.90, mistakeChance: 0.03, engageDelay: 1.0
       }
     },
 

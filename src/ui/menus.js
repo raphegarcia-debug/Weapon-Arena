@@ -44,7 +44,7 @@ export function createWeaponSelect(container, { onStart, onBack }) {
 
   const subtitle = document.createElement('div');
   subtitle.className = 'ws-subtitle';
-  subtitle.textContent = 'First choose your grip: 1H (a weapon per hand) or 2H (one weapon, both hands). Tap the panels on touch, or P1: G / P2: L to ready up.';
+  subtitle.textContent = 'First choose your grip: 1H (a weapon per hand) or 2H (one weapon, both hands). Tap the panels on touch, then press READY (P1: G / P2: L) to enter.';
   root.appendChild(subtitle);
 
   const columns = document.createElement('div');
@@ -77,7 +77,7 @@ export function createWeaponSelect(container, { onStart, onBack }) {
   // ---- Per-player state -------------------------------------
   const states = [0, 1].map(() => ({
     mode: '1H', // 1H = weapon per hand, 2H = one weapon in both hands
-    slots: [oneHanded()[0] || null, oneHanded()[0] || null],
+    slots: [oneHanded()[0] || null, oneHanded()[1] || oneHanded()[0] || null],
     active: 0, // 0 = grip row, 1 = left hand, 2 = right hand
     ready: false,
     random: false, // the RANDOM option: re-roll every round
@@ -171,7 +171,9 @@ export function createWeaponSelect(container, { onStart, onBack }) {
     const keyName = (code) => (code.startsWith('Key') ? code.slice(3) : code);
     keys.textContent = `${keyName(controls[index].left)}/${keyName(controls[index].right)} change · ${keyName(controls[index].up)}/${keyName(controls[index].down)} section · ${keyName(controls[index].rightHand)} ready`;
 
-    const ready = document.createElement('div');
+    // A real button, so mouse players see it is clickable too.
+    const ready = document.createElement('button');
+    ready.type = 'button';
     ready.className = 'ws-ready';
     ready.textContent = 'READY';
     // Touch: tap to ready up / back out.
@@ -191,6 +193,7 @@ export function createWeaponSelect(container, { onStart, onBack }) {
   // ---- Actions ----------------------------------------------
   function setMode(state, mode) {
     if (state.mode === mode) return;
+    state.random = false; // choosing by hand turns RANDOM off
     state.mode = mode;
     if (mode === '2H') {
       // One weapon fills both hands.
@@ -213,17 +216,14 @@ export function createWeaponSelect(container, { onStart, onBack }) {
   }
 
   // Selecting the RANDOM item turns it on: while on, this fighter is
-  // re-rolled at the start of every round. It never toggles back off here.
+  // re-rolled at the start of every round. Picking a weapon by hand (or
+  // moving focus off the item) turns it back off.
   function selectRandom(index) {
     const state = states[index];
     if (state.ready || state.enabled === false) return;
     state.active = -1;
-    if (!state.random) {
-      state.random = true;
-      randomizePlayer(index);
-    } else {
-      render();
-    }
+    state.random = true;
+    randomizePlayer(index); // also re-rolls when it is already on
   }
 
   // R randomizes everyone.
@@ -247,6 +247,8 @@ export function createWeaponSelect(container, { onStart, onBack }) {
     }
     const list = state.mode === '2H' ? twoHanded() : oneHanded();
     if (list.length < 2) return;
+    // Picking a weapon by hand turns RANDOM off.
+    state.random = false;
     const slot = state.active - 1;
     const current = list.indexOf(state.slots[slot]);
     state.slots[slot] = list[(current + direction + list.length) % list.length];
@@ -260,11 +262,16 @@ export function createWeaponSelect(container, { onStart, onBack }) {
     const items = state.mode === '2H' ? [-1, 0, 2] : [-1, 0, 1, 2];
     const current = items.indexOf(state.active);
     state.active = items[(current + direction + items.length) % items.length];
-    // Landing on the RANDOM item turns it on.
-    if (state.active === -1 && !state.random) {
-      state.random = true;
-      randomizePlayer(weaponIndex);
-      return;
+    if (state.active === -1) {
+      // Landing on the RANDOM item turns it on.
+      if (!state.random) {
+        state.random = true;
+        randomizePlayer(weaponIndex);
+        return;
+      }
+    } else {
+      // Leaving it turns RANDOM off.
+      state.random = false;
     }
     render();
   }
@@ -401,16 +408,15 @@ export function createWeaponSelect(container, { onStart, onBack }) {
   // onlyFirst: a boss fight only lets P1 pick (the boss is locked).
   function open(onlyFirst = false) {
     isOpen = true;
-    // Every time the selection opens, each fighter gets a RANDOMIZED weapon
-    // pick (grip and hands included) - the randomize item is applied by
-    // default. Grip choice still comes first visually.
+    // Opening the selection keeps the fighters' current picks: RANDOM is
+    // off until someone selects it, and nothing is re-rolled behind their back.
     for (const [index, state] of states.entries()) {
       state.ready = false;
       state.active = 0;
+      state.random = false;
       state.enabled = !(onlyFirst && index === 1);
       views[index].panel.style.display = state.enabled ? '' : 'none';
     }
-    randomizeAll();
     root.classList.add('is-visible');
     render();
   }
