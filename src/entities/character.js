@@ -8,8 +8,8 @@
 
 import * as THREE from 'three';
 
-// Arm bone lengths in meters (shoulder -> elbow -> hand). Shared with the
-// two-handed grip solver in player.js.
+// Arm bone lengths in meters (shoulder -> elbow -> hand). The two-handed grip
+// solver in player.js uses the same numbers.
 export const ARM_LENGTHS = { upper: 0.3, fore: 0.26 };
 
 // ---- Look resolution ---------------------------------------
@@ -283,13 +283,13 @@ export function buildCharacter(look) {
     else if (shortSleeve) shoulder.add(box(0.13, 0.14, 0.13, top, 0, -0.07, 0));
 
     const elbow = new THREE.Group();
-    elbow.position.y = -0.3;
+    elbow.position.y = -ARM_LENGTHS.upper;
     shoulder.add(elbow);
     elbow.add(box(0.1, 0.24, 0.1, skin, 0, -0.12, 0));
     if (longSleeve) elbow.add(box(0.12, 0.22, 0.12, top, 0, -0.12, 0));
 
     const hand = new THREE.Group();
-    hand.position.y = -0.26;
+    hand.position.y = -ARM_LENGTHS.fore;
     elbow.add(hand);
     hand.add(box(0.1, 0.12, 0.1, skin, 0, -0.05, 0));
 

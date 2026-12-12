@@ -564,7 +564,7 @@ const GAME_CONFIG = {
     frost:     { slow: 0.3, duration: 3 },                       // move AND attack 30% slower; a Frost hit puts out Burn
     freezing:  { totalDamage: 3.75, duration: 2.5, appliesFrost: true },  // ice damage over time (Snowball), Burn cancels it
     soulDrain: { damagePerSecond: 0.8, duration: 3 },             // drains 0.8 health per second for this long
-    shock:     { dps: 1.5, duration: 3 },                        // electric DoT: never stops attacks
+    shock:     { dps: 1.5, duration: 3, pulseEvery: 1.25, pulseDuration: 0.25 }, // electric DoT: stutters the victim
     frostbite: { dps: 1.1, duration: 5, appliesFrost: true },    // freezing spell DoT
     knockback: { light: 2, heavy: 5, duration: 0.25 }            // push distance in meters, applied over this many seconds
   },

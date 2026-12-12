@@ -260,6 +260,8 @@ export function createPlayer(index, spawn, input) {
   // Advance swings; returns the swings whose hit check happens this frame.
   function updateAttacks(dt) {
     const landed = [];
+    // A shock stutter freezes everything for a moment: swings pause too.
+    if (effects.control.type === 'shockFreeze') return landed;
     for (const hand of ['left', 'right']) {
       const attack = attacks[hand];
       if (!attack) {

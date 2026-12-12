@@ -23,7 +23,7 @@ export function createEffectState() {
     frost: { timer: 0, stacks: 1 },
     freezing: { timer: 0 },
     soulDrain: { timer: 0, dps: 0 },
-    shock: { timer: 0, dps: 0 },
+    shock: { timer: 0, dps: 0, pulse: 0 },
     frostbite: { timer: 0, dps: 0 },
     control: { type: null, timer: 0 },
     stunProtection: 0,
@@ -199,6 +199,15 @@ export function updateEffects(state, dt) {
   if (state.shock.timer > 0) {
     state.shock.timer -= dt;
     dps.shock = state.shock.dps || EFFECTS.shock.dps;
+    // Shock stutters the victim: everything freezes briefly on a timer.
+    state.shock.pulse = (state.shock.pulse || 0) - dt;
+    if (state.shock.pulse <= 0) {
+      state.shock.pulse = EFFECTS.shock.pulseEvery || 1.25;
+      // Never override a real control state.
+      if (!state.control.type) {
+        state.control = { type: 'shockFreeze', timer: EFFECTS.shock.pulseDuration || 0.25, duration: EFFECTS.shock.pulseDuration || 0.25 };
+      }
+    }
   }
   if (state.frostbite.timer > 0) {
     state.frostbite.timer -= dt;
