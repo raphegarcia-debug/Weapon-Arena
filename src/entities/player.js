@@ -123,6 +123,15 @@ export function createPlayer(index, spawn, input) {
   root.add(auraMesh);
   let auraPhase = 0;
 
+  // A block of ice around the fighter while frozen solid (hard ice).
+  const iceBlock = new THREE.Mesh(
+    new THREE.BoxGeometry(0.95, 1.95, 0.95),
+    new THREE.MeshStandardMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.35, roughness: 0.1, metalness: 0.15 })
+  );
+  iceBlock.position.y = 0.97;
+  iceBlock.visible = false;
+  root.add(iceBlock);
+
   // Colored puddle shown during a Scythe dodge.
   const puddleMesh = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -583,6 +592,7 @@ export function createPlayer(index, spawn, input) {
     auraAnchor = null;
     puddleMesh.visible = false;
     splashMesh.visible = false;
+    iceBlock.visible = false;
     splashTime = 0;
     popHop.timeLeft = 0;
     auraDamage = 0;
@@ -660,6 +670,9 @@ export function createPlayer(index, spawn, input) {
     const effectResult = updateEffects(effects, dt);
     lastDps = effectResult.dps;
     if (effectResult.totalDps > 0) takeDamage(effectResult.totalDps * dt, 'dot');
+
+    // Hard ice encases the fighter while frozen.
+    iceBlock.visible = effects.control.type === 'frozen';
 
     // Bonus health: feeding from a drained enemy and the Soul Aura.
     gainFromSoulDrain(dt, opponent);
