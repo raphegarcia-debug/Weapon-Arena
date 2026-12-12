@@ -1,4 +1,4 @@
-// Minimal static server for Weapon Arena.
+// Minimal static server for Duel of Thrones.
 // Usage: node tools/serve.js [port]
 // Serves the project folder on all interfaces so other devices can connect.
 
@@ -31,6 +31,6 @@ http.createServer((req, res) => {
     res.end(data);
   });
 }).listen(port, () => {
-  console.log(`Weapon Arena on http://127.0.0.1:${port}/`);
+  console.log(`Duel of Thrones on http://127.0.0.1:${port}/`);
   console.log(`Other devices: http://<this-pc-ip>:${port}/`);
 });

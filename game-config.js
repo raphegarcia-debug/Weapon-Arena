@@ -1,5 +1,5 @@
 // =====================================================================
-//  WEAPON ARENA – GAME CONFIG (balanced v1.0)
+//  DUEL OF THRONES – GAME CONFIG (balanced v1.0)
 //  Times are in seconds, distances in meters, damage in health points.
 //  Load this file before your game code and read stats from GAME_CONFIG.
 // =====================================================================

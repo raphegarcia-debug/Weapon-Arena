@@ -17,7 +17,7 @@ export function createTitleScreen(container, { onFight }) {
 
   const logo = document.createElement('h1');
   logo.className = 'title-logo';
-  logo.textContent = 'WEAPON ARENA';
+  logo.textContent = 'DUEL OF THRONES';
 
   const tagline = document.createElement('div');
   tagline.className = 'title-tagline';
