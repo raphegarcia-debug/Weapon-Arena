@@ -881,7 +881,7 @@ function update(dt, time) {
       const phase = boss.phases.find((entry) => entry.id === match.bossPhase) || boss.phases[0];
       players[1].speedMultiplier *= (boss.moveSpeed / GAME_CONFIG.global.moveSpeed) * (phase.moveSpeedMultiplier || 1);
       // Phase buffs: more damage in phase 2, shorter wind-ups and cooldowns in phase 3.
-      players[1].damageMultiplier = phase.damageMultiplier || 1;
+      players[1].damageMultiplier = (phase.damageMultiplier || 1) * (1 + (boss.damageBonus || 0));
       players[1].windUpMultiplier = phase.windUpMultiplier || 1;
       players[1].cooldownMultiplier = phase.cooldownMultiplier || 1;
       // In Frenzy it drops its guard: no damage resistance.

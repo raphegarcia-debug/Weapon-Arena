@@ -1098,6 +1098,7 @@ const GAME_CONFIG = {
       name: "The Witch",
       desc: "A hexer with a bag of potions and a shocking wand.",
       maxHealth: 150,
+      damageBonus: 0.1,               // she hits 10% harder
       damageResistance: 0,
       scale: 1.15,
       moveSpeed: 4.6,
