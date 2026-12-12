@@ -1533,8 +1533,13 @@ export const WEAPONS = {
       target.z += velocity.z * lead;
 
       const puddle = ctx.stats.puddle;
-      const kind = puddle.kinds[Math.floor(Math.random() * puddle.kinds.length)];
-      const color = kind === 'poison' ? 0x5fd35f : kind === 'stun' ? 0xf2d04a : 0x7fd8f0;
+      // The kind shown in the held flask is the one thrown; then a new one brews.
+      const kind = (ctx.player.getPotionKind && ctx.player.getPotionKind(ctx.hand))
+        || puddle.kinds[Math.floor(Math.random() * puddle.kinds.length)];
+      const color = puddle.colors[kind] || '#5fd35f';
+      if (ctx.player.setPotionKind) {
+        ctx.player.setPotionKind(ctx.hand, puddle.kinds[Math.floor(Math.random() * puddle.kinds.length)]);
+      }
       const dropPuddle = (x, z) => {
         ctx.zones.spawn('witchPotion', x, z, puddle.radius, kind === 'stun' ? puddle.stunDuration : puddle.duration, {
           kind, damage: puddle.damage, color,
@@ -1542,7 +1547,7 @@ export const WEAPONS = {
       };
 
       ctx.projectiles.spawn({
-        type: 'potion', owner: ctx.player, from, targetPoint: target, gravity: true, color, meta: { potionKind: kind },
+        type: 'potion', owner: ctx.player, from, targetPoint: target, gravity: true, color, meta: { potionColor: color },
         resolve: (hit) => dropPuddle(hit.root.position.x, hit.root.position.z),
         onLand: (projectile) => dropPuddle(projectile.position.x, projectile.position.z),
       });
@@ -1638,33 +1643,38 @@ export const WEAPONS = {
       }, 'freezeSpell');
     },
     onHoldStart(ctx) {
-      // Lightning storm: a 1 s charge, then three bolts 1.5 s apart.
+      // Lightning storm: a 1 s charge, then every second a wave of bolts -
+      // 1 at 80% of the predicted spot and 2 at random places. Each area
+      // warns, strikes and lingers (it can hit the caster too).
       const storm = ctx.stats.storm;
       return ability(ctx, storm.cooldown, () => {
         ctx.schedule(() => {
-          for (let strike = 0; strike < storm.strikes; strike += 1) {
+          for (let tick = 0; tick < storm.ticks; tick += 1) {
             ctx.schedule(() => {
-              let x;
-              let z;
-              if (strike === 0) {
-                // 80% of the way to the predicted spot.
-                const target = ctx.opponent.root.position;
-                const velocity = ctx.opponent.getVelocity();
-                const lead = 0.5;
-                x = target.x + velocity.x * lead * storm.aimPrecision;
-                z = target.z + velocity.z * lead * storm.aimPrecision;
-              } else {
-                // Wild bolts: they can hit the caster too.
-                const bounds = ctx.bounds;
-                x = (Math.random() * 2 - 1) * (bounds.halfWidth - 1);
-                z = (Math.random() * 2 - 1) * (bounds.halfDepth - 1);
+              for (let bolt = 0; bolt < storm.boltsPerTick; bolt += 1) {
+                let x;
+                let z;
+                if (bolt === 0) {
+                  // 80% of the way to the predicted spot.
+                  const target = ctx.opponent.root.position;
+                  const velocity = ctx.opponent.getVelocity();
+                  const lead = 0.5;
+                  x = target.x + velocity.x * lead * storm.aimPrecision;
+                  z = target.z + velocity.z * lead * storm.aimPrecision;
+                } else {
+                  // Wild bolts: they can hit the caster too.
+                  const bounds = ctx.bounds;
+                  x = (Math.random() * 2 - 1) * (bounds.halfWidth - 1);
+                  z = (Math.random() * 2 - 1) * (bounds.halfDepth - 1);
+                }
+                ctx.zones.spawn('lightning', x, z, storm.areaRadius, storm.warnTime + storm.areaDuration, {
+                  warnTime: storm.warnTime,
+                  damage: storm.damage,
+                  shockDps: storm.shock.damagePerSecond, shockDuration: storm.shock.duration,
+                  frostDps: storm.frost.damagePerSecond, frostDuration: storm.frost.duration,
+                });
               }
-              ctx.zones.spawn('lightning', x, z, storm.areaRadius, storm.areaDuration, {
-                damage: storm.damage,
-                shockDps: storm.shock.damagePerSecond, shockDuration: storm.shock.duration,
-                frostDps: storm.frost.damagePerSecond, frostDuration: storm.frost.duration,
-              });
-            }, strike * storm.strikeInterval);
+            }, tick * storm.strikeEvery);
           }
         }, storm.chargeTime);
         return true;

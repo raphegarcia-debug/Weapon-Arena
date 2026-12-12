@@ -26,7 +26,7 @@ export function createZoneSystem(scene) {
     mesh.position.set(x, 0.02, z);
     mesh.scale.setScalar(radius);
     group.add(mesh);
-    zones.push({ type, x, z, radius, timeLeft: duration, tick: 0, mesh, data });
+    zones.push({ type, x, z, radius, timeLeft: duration, total: duration, tick: 0, mesh, data });
   }
 
   function update(dt, players) {
@@ -95,20 +95,90 @@ export function createZoneSystem(scene) {
           if (zone.data.kind === 'poison' && ticking) player.applyEffect('poison', { stacks: 1 });
           else if (zone.data.kind === 'frost' && ticking) player.applyEffect('frost');
           else if (zone.data.kind === 'stun') player.applyControl('stunned', 0.6);
-        } else if (zone.type === 'lightning') {
-          // Lightning area: one big hit plus shock and frost.
-          if (!zone.data.hit) zone.data.hit = new Set();
-          if (!zone.data.hit.has(player)) {
-            zone.data.hit.add(player);
+        }
+      }
+
+      // Lightning: warn, strike, linger.
+      if (zone.type === 'lightning') {
+        const warnTime = zone.data.warnTime || 0.5;
+        const elapsed = zone.total - zone.timeLeft;
+
+        if (!zone.data.struck && elapsed < warnTime) {
+          // Warning: the area pulses before the bolt.
+          zone.mesh.material.opacity = 0.25 + Math.abs(Math.sin(elapsed * 18)) * 0.4;
+        } else if (!zone.data.struck) {
+          zone.data.struck = true;
+
+          // The bolt: a jagged stack of glowing segments.
+          const bolt = new THREE.Group();
+          const boltMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false });
+          for (let s = 0; s < 5; s += 1) {
+            const segment = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.08), boltMaterial);
+            segment.position.set((Math.random() - 0.5) * 0.3, 0.8 + s * 1.4, (Math.random() - 0.5) * 0.3);
+            segment.rotation.z = (Math.random() - 0.5) * 0.5;
+            bolt.add(segment);
+          }
+          bolt.position.set(zone.x, 0, zone.z);
+          group.add(bolt);
+          zone.data.bolt = bolt;
+          zone.data.boltAge = 0;
+
+          // Strike effect: an expanding bright ring.
+          const flash = new THREE.Mesh(
+            new THREE.RingGeometry(0.4, 0.7, 24),
+            new THREE.MeshBasicMaterial({ color: 0xfff3a0, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+          );
+          flash.rotation.x = -Math.PI / 2;
+          flash.position.set(zone.x, 0.06, zone.z);
+          group.add(flash);
+          zone.data.flash = flash;
+          zone.data.flashAge = 0;
+
+          // Everyone in the area is hit once (the caster too).
+          for (const player of players) {
+            if (player.isKo()) continue;
+            const distance = Math.hypot(player.root.position.x - zone.x, player.root.position.z - zone.z);
+            if (distance > zone.radius) continue;
             player.takeDamage(zone.data.damage || 0);
             player.applyEffect('shock', { damagePerSecond: zone.data.shockDps, duration: zone.data.shockDuration });
             player.applyEffect('frostbite', { damagePerSecond: zone.data.frostDps, duration: zone.data.frostDuration });
           }
         }
+
+        // The bolt flashes, holds 0.25 s, flashes again and vanishes.
+        if (zone.data.bolt) {
+          zone.data.boltAge += dt;
+          const age = zone.data.boltAge;
+          const flicker = Math.sin(age * 70) > -0.3;
+          zone.data.bolt.visible = age < 0.25 ? flicker : age < 0.4 ? Math.sin(age * 90) > 0.4 : false;
+          if (age >= 0.4) {
+            group.remove(zone.data.bolt);
+            zone.data.bolt = null;
+          }
+        }
+        // The flash expands and fades.
+        if (zone.data.flash) {
+          zone.data.flashAge += dt;
+          const t = Math.min(1, zone.data.flashAge / 0.3);
+          zone.data.flash.scale.setScalar(1 + t * 3);
+          zone.data.flash.material.opacity = (1 - t) * 0.9;
+          if (t >= 1) {
+            group.remove(zone.data.flash);
+            zone.data.flash.material.dispose();
+            zone.data.flash = null;
+          }
+        }
+        // The struck field keeps glowing for the rest of its time.
+        if (zone.data.struck) {
+          zone.mesh.material.opacity = Math.max(0, zone.timeLeft / (zone.data.areaDuration || 1.5)) * 0.4;
+        }
+      } else {
+        zone.mesh.material.opacity = 0.2 + Math.min(0.15, zone.timeLeft * 0.05);
       }
 
-      zone.mesh.material.opacity = 0.2 + Math.min(0.15, zone.timeLeft * 0.05);
       if (zone.timeLeft <= 0) {
+        if (zone.data.bolt) group.remove(zone.data.bolt);
+        if (zone.data.flash) group.remove(zone.data.flash);
         group.remove(zone.mesh);
         zone.mesh.material.dispose();
         zones.splice(i, 1);

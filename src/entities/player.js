@@ -202,6 +202,8 @@ export function createPlayer(index, spawn, input) {
   const weaponNames = { left: 'Fists', right: 'Fists' };
   const weaponIds = { left: null, right: null };
   const lastElement = { left: '', right: '' };
+  // The puddle effect each held potion will throw (shown in the flask).
+  const potionKinds = { left: null, right: null };
   for (const side of ['left', 'right']) {
     const pivot = new THREE.Group();
     pivot.rotation.x = -(ARM.shoulderX + ARM.elbowX);
@@ -502,6 +504,21 @@ export function createPlayer(index, spawn, input) {
   function potionOption(id) {
     const options = GAME_CONFIG.weapons.potion.drink.options;
     return options.find((option) => option.id === id) || null;
+  }
+
+  // Which puddle effect the held potion will throw.
+  function rollPotionKind() {
+    const kinds = GAME_CONFIG.weapons.potion.puddle.kinds;
+    return kinds[Math.floor(Math.random() * kinds.length)];
+  }
+
+  function tintPotion(hand) {
+    const model = weaponModels[hand];
+    const kind = potionKinds[hand];
+    if (!model || !kind) return;
+    const liquid = model.getObjectByName('potionLiquid');
+    const color = GAME_CONFIG.weapons.potion.puddle.colors[kind];
+    if (liquid && liquid.material && color) liquid.material.color.set(color);
   }
 
   // ---- Dodge slide (a skill every weapon shares) ------------
@@ -1490,6 +1507,13 @@ export function createPlayer(index, spawn, input) {
       // The spear is a plain Spear until Frost Coat makes it an Ice Spear.
       weaponNames[side] = stats ? (weaponId === 'iceSpear' ? 'Spear' : stats.name) : 'Fists';
       weaponIds[side] = weaponId;
+      // The potion's liquid shows the effect it will throw.
+      if (weaponId === 'potion') {
+        if (!potionKinds[side]) potionKinds[side] = rollPotionKind();
+        tintPotion(side);
+      } else {
+        potionKinds[side] = null;
+      }
       const ammo = stats && stats.ammo ? stats.ammo : null;
       ammoState[side] = {
         value: ammo ? ammo.max : Infinity,
@@ -1565,6 +1589,11 @@ export function createPlayer(index, spawn, input) {
     getWeaponModel: (hand) => weaponModels[hand],
     getWeaponName: (hand) => weaponNames[hand],
     getHandWeaponId: (hand) => weaponIds[hand],
+    getPotionKind: (hand) => potionKinds[hand],
+    setPotionKind: (hand, kind) => {
+      potionKinds[hand] = kind;
+      tintPotion(hand);
+    },
     getColor: () => color.getHex(),
     // The customizable identity color used for outlines (matches pickups).
     getOutlineColor: () => look.weaponColor,

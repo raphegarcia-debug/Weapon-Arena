@@ -268,6 +268,7 @@ export function buildWeaponModel(weaponId, color = 0xe63946) {
       // A round flask with a cork.
       const flask = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), mats.poison);
       flask.position.z = 0.1;
+      flask.name = 'potionLiquid'; // recolored by the held potion's effect
       group.add(flask);
       cyl(0.028, 0.028, 0.1, mats.wood, 0, 0, 0.2);
       ball(0.03, mats.wood, 0, 0, 0.26);

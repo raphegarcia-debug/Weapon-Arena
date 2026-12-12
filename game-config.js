@@ -964,6 +964,8 @@ const GAME_CONFIG = {
       puddle: {
         radius: 2.2, duration: 5, stunDuration: 2.5, damage: 5,
         kinds: ["poison", "stun", "frost"],
+        // The liquid in the flask shows the color of the effect it will leave.
+        colors: { poison: "#5fd35f", stun: "#f2d04a", frost: "#7fd8f0" },
       },
       drink: {
         name: "Drink", cooldown: 8, duration: 6,
@@ -989,7 +991,9 @@ const GAME_CONFIG = {
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
         name: "Lightning Storm", cooldown: 15, chargeTime: 1,
-        strikes: 3, strikeInterval: 1.5, areaRadius: 1.8, areaDuration: 0.25,
+        // Every second: 1 bolt at 80% of the predicted spot + 2 random ones.
+        ticks: 3, strikeEvery: 1, boltsPerTick: 3,
+        areaRadius: 1.8, areaDuration: 1.5, warnTime: 0.5,
         aimPrecision: 0.8, damage: 5,
         shock: { damagePerSecond: 1.25, duration: 2 },
         frost: { damagePerSecond: 1.1, duration: 2 }

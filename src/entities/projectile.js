@@ -183,10 +183,10 @@ export function createProjectileSystem(scene) {
     if (modelId) {
       const model = buildWeaponModel(modelId);
       // The potion shows the color of the effect it will leave.
-      if (modelId === 'potion' && meta.potionKind) {
-        const kindColor = meta.potionKind === 'poison' ? 0x5fd35f : meta.potionKind === 'stun' ? 0xf2d04a : 0x7fd8f0;
+      if (modelId === 'potion' && meta.potionColor) {
+        const kindColor = new THREE.Color(meta.potionColor);
         model.traverse((child) => {
-          if (child.isMesh && child.material && child.material.color) child.material.color.setHex(kindColor);
+          if (child.isMesh && child.material && child.material.color) child.material.color.copy(kindColor);
         });
       }
       // The chakram is already large: keep its pickup size so it does not
