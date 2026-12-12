@@ -222,7 +222,7 @@ export function createProjectileSystem(scene) {
     const {
       type, owner, from, stats, meta = {}, speed, radius = 0.08, targetPoint,
       gravity = false, bounces = 0, stick = false, maxDistance, resolve, onLand, life, escalate,
-      color = 0xffffff, seek = false, seekOwner = false, element = null, elementTime = Infinity, pierce = false, spinRate = 0, bonusPerBounce = 0, hitLength = 0, onReturn = null,
+      color = 0xffffff, seek = false, seekOwner = false, homing = false, element = null, elementTime = Infinity, pierce = false, spinRate = 0, bonusPerBounce = 0, hitLength = 0, onReturn = null,
     } = options;
 
     // Direction is fixed at launch: aiming at a point never homes in later.
@@ -272,6 +272,7 @@ export function createProjectileSystem(scene) {
       seek: Boolean(seek),
       seekOwner: Boolean(seekOwner),
       returning: false,
+      homing: Boolean(homing),
       onReturn,
       // A long weapon's hitbox: it spans hitLength meters from the grip along
       // the flight direction (and travels with the weapon).
@@ -398,6 +399,17 @@ export function createProjectileSystem(scene) {
       p.distance += step;
       p.age += dt;
       p.mesh.position.copy(p.position);
+
+      // Homing projectiles (100% accurate): turn toward the opponent every frame.
+      if (p.homing && p.owner) {
+        const target = players.find((player) => player !== p.owner && !player.isKo());
+        if (target) {
+          const hx = target.root.position.x - p.position.x;
+          const hz = target.root.position.z - p.position.z;
+          const hl = Math.hypot(hx, hz) || 1;
+          p.direction.set(hx / hl, 0, hz / hl);
+        }
+      }
 
       // A returning weapon disappears into its owner's hand.
       if (p.returning && p.owner

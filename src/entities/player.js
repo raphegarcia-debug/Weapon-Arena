@@ -67,6 +67,8 @@ export function createPlayer(index, spawn, input) {
   let controlDurationMultiplier = 1;
   let knockbackMultiplier = 1;
   const immuneStates = new Set();
+  // Per-effect resistance (0.25 = 25% shorter), e.g. the Witch vs shock/frost/poison.
+  let statusResistance = {};
   // Boss-phase modifiers: outgoing damage, wind-up length, cooldowns.
   let damageMultiplier = 1;
   let windUpMultiplier = 1;
@@ -1283,7 +1285,19 @@ export function createPlayer(index, spawn, input) {
 
   // ---- Status effect entry points (weapons, zones, combos) --
   function applyEffectToPlayer(type, data) {
-    return applyEffect(effects, type, data);
+    const applied = applyEffect(effects, type, data);
+    // Resistant fighters shrug part of an effect off: its timer is shorter.
+    const resistance = statusResistance[type];
+    if (applied && resistance) {
+      const state = effects[type];
+      if (state && typeof state.timer === 'number') state.timer *= 1 - resistance;
+    }
+    return applied;
+  }
+
+  // Which statuses this fighter resists, and by how much.
+  function setStatusResistance(map) {
+    statusResistance = map || {};
   }
 
   function applyControlToPlayer(type, duration) {
@@ -1635,6 +1649,7 @@ export function createPlayer(index, spawn, input) {
     setDodgeCooldownTime,
     setPuddleColor,
     applyResistances,
+    setStatusResistance,
     addBonusHealth,
     spendBonusHealth,
     startSoulAura,

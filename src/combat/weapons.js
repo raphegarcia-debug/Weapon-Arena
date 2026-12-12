@@ -1602,7 +1602,7 @@ export const WEAPONS = {
       ctx.projectiles.spawn({
         type: 'wandBolt', owner: ctx.player, from,
         direction: new THREE.Vector3(dx / length, 0, dz / length),
-        speed: ctx.stats.boltSpeed, radius: 0.08, color: 0xffe066,
+        speed: ctx.stats.boltSpeed, radius: 0.08, color: 0xffe066, homing: true,
         maxDistance: ctx.stats.range,
         resolve: (hit) => {
           hit.applyEffect('shock', { damagePerSecond: shock.damagePerSecond, duration: shock.duration });
@@ -1630,7 +1630,7 @@ export const WEAPONS = {
         ctx.projectiles.spawn({
           type: 'wandSpell', owner: ctx.player, from,
           direction: new THREE.Vector3(dx / length, 0, dz / length),
-          speed: 24, radius: 0.1, color: 0x7fd8f0,
+          speed: 24, radius: 0.1, color: 0x7fd8f0, homing: true,
           maxDistance: ctx.stats.range,
           resolve: (hit) => {
             hit.applyControl('frozen', spell.freezeDuration);
@@ -1819,6 +1819,8 @@ export function handleGesture(ctx, gesture) {
   if (ammo.value <= 0
     && !((gesture === 'holdStart' || gesture === 'doubleTap') && ctx.weaponId === 'javelins')
     && !(gesture === 'holdStart' && ctx.weaponId === 'snowball')
+    // The potion's drink has its own cooldown: it works during the reload.
+    && !(gesture === 'holdStart' && ctx.weaponId === 'potion')
     && !(gesture === 'tap' && ctx.stats && ctx.stats.meleeTap)) {
     if (gesture !== 'holdRelease') {
       ctx.player.setNotice(ammo.refillEvery > 0 ? `${ctx.stats.name} reloading` : `Pick up your ${ctx.stats.name}`);

@@ -86,15 +86,18 @@ export function createZoneSystem(scene) {
             }
           }
         } else if (zone.type === 'witchPotion') {
-          // Potion puddle: one hit of damage plus its status.
+          // Potion puddle: the status applies immediately on contact (no
+          // wait for a tick), then keeps refreshing while inside.
           if (!zone.data.hit) zone.data.hit = new Set();
           if (!zone.data.hit.has(player)) {
             zone.data.hit.add(player);
             player.takeDamage(zone.data.damage || 0);
+            if (zone.data.kind === 'poison') player.applyEffect('poison', { stacks: 1 });
+            else if (zone.data.kind === 'frost') player.applyEffect('frost');
+            else if (zone.data.kind === 'stun') player.applyControl('stunned', 0.6);
           }
           if (zone.data.kind === 'poison' && ticking) player.applyEffect('poison', { stacks: 1 });
           else if (zone.data.kind === 'frost' && ticking) player.applyEffect('frost');
-          else if (zone.data.kind === 'stun') player.applyControl('stunned', 0.6);
         }
       }
 

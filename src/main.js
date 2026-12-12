@@ -499,6 +499,7 @@ function resetRound(bannerText) {
     players[1].setDamageResistance(boss.damageResistance || 0);
     // Boss resistances: shorter control, less knockback, immune to sleep/disarm.
     players[1].applyResistances(boss.resistances);
+    players[1].setStatusResistance(boss.statusResistance || {});
     // Slide tuning: the boss's puddle is purple and cools down in 4 s; the
     // player's slides in 3.5 s.
     const puddle = GAME_CONFIG.weapons.scythe.puddle;
@@ -529,6 +530,7 @@ function resetRound(bannerText) {
     players[1].root.scale.setScalar(1);
     players[1].setDamageResistance(0);
     players[1].applyResistances({});
+    players[1].setStatusResistance({});
     // Normal slides for everyone outside a boss fight.
     players[0].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
     players[1].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
