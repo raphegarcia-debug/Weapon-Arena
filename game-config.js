@@ -540,7 +540,7 @@ const GAME_CONFIG = {
       mudStick:       { role: "melee",   range: [0.6, 1.1],  ability: "Mud Slap at 3-8 m, or to interrupt a charge or wind-up." },
       chakram:        { role: "hybrid",  range: [2, 8],      ability: "Ricochet when the opponent is at mid range or hiding behind a pillar." },
       spikedShield:   { role: "melee",   range: [0.8, 1.4],  ability: "Block (double-tap) when the opponent starts a melee wind-up within 2 m; Reflect when a projectile is incoming." },
-      whip:           { role: "melee",   range: [2.0, 3.5],  ability: "Charge 2-4 s while the opponent is far or busy; Disarm while the opponent is attacking at 2-3.5 m." },
+      whip:           { role: "melee",   range: [2.0, 3.5],  ability: "Lash at 2-3.5 m; Tangle while the opponent winds up; Disarm while the opponent is attacking at 2-3.5 m." },
       throwingKnives: { role: "thrower", range: [5, 12],     ability: "Knife Fan when closer than 8 m and the knives are full." },
       shurikens:      { role: "thrower", range: [4, 10],     ability: "Pin Down when the opponent stands in a hazard or fire patch, or to stop a charging opponent." },
       snowball:       { role: "thrower", range: [5, 12],     ability: "Ice Patch when the opponent is charging at the bot." },
@@ -748,20 +748,19 @@ const GAME_CONFIG = {
 
     whip: {
       name: "Whip", hands: 1, category: "melee",
-      // hold = charge (0.5-2.5s), release = crack (instant), double-tap = ability
-      charge: { minTime: 0.5, maxTime: 2.5, moveSpeedWhileCharging: 0.7, glowWhileCharging: true },
-      damage: { min: 2.25, max: 11.25 },                              // +50%: 0.5s=2.25 ... 2.5s=11.25 (linear, capped at 2.5s)
-      onHit: { bleedTotal: { min: 5, max: 5 }, bleedDuration: 6 },    // bleeding damage up to 5, own instance (max 2 per target)
-      recovery: 0.2,                                                  // very fast crack
+      // tap = fast lash, double-tap = tangle, hold = disarm
+      attackInterval: 0.78,                                          // 60% of the greatsword's 1.3 s swing
+      damage: 5,
+      onHit: { bleedTotal: 2.5, bleedDuration: 6 },                   // 2.5 bleeding, own instance (max 2 per target)
       range: 4.375,
       burnable: true,
       ability: {
         name: "Disarm", cooldown: 12, disarmDuration: 1.5, pickupDelay: 1,
-        desc: "Snap the whip around their weapon. They drop it - it can be picked up after 1s. That hand can't attack until then."
+        desc: "Hold: snap the whip around their weapon. They drop it - it can be picked up after 1s. That hand can't attack until then."
       },
       tangle: {
-        name: "Tangle", cooldown: 17, duration: 3, damageReduction: 0.5,  // tap
-        desc: "Tap: lash the whip around the opponent. Both of you are tangled for 3s, and they take 50% less damage meanwhile."
+        name: "Tangle", cooldown: 17, duration: 3, damageReduction: 0.5,  // double-tap
+        desc: "Double-tap: lash the whip around the opponent. Both of you are tangled for 3s, and they take 50% less damage meanwhile."
       }
     },
 

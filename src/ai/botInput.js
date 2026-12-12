@@ -55,7 +55,7 @@ export function createBotInput(input, controls) {
   }
   const tap = (hand) => play(hand, TAP);
   const doubleTap = (hand) => play(hand, DOUBLE_TAP);
-  // A hold can be longer for charge weapons (whip, bow draw). It always goes
+  // A hold can be longer for the bow draw. It always goes
   // past the 0.5 s ability threshold by a margin so the hold registers.
   const hold = (hand, seconds = 0.5) => play(hand, [
     { wait: 0, do: 'press' },

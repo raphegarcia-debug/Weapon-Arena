@@ -923,6 +923,10 @@ export const WEAPONS = {
 
   whip: {
     onTap(ctx) {
+      // The regular lash: a very fast crack. The bleed rides on onHit.
+      return attack(ctx);
+    },
+    onDoubleTap(ctx) {
       // Tangle: wrap the whip around them. You're rooted too, but only the
       // whip hand is locked - your other weapon stays usable - and the target
       // takes half damage for the duration.
@@ -938,15 +942,6 @@ export const WEAPONS = {
       }, 'tangle');
     },
     onHoldStart(ctx) {
-      // Hold to charge.
-      return ctx.player.startCharge(ctx.hand, 'whip');
-    },
-    onHoldRelease(ctx) {
-      // Release to crack; under 1s of charge is a cancel.
-      const result = ctx.player.releaseCharge(ctx.hand);
-      return Boolean(result && !result.cancelled);
-    },
-    onDoubleTap(ctx) {
       // Disarm: the opponent drops the weapon they are swinging (both hands
       // for a 2H weapon) and must pick it up again. The whip's own range
       // limits it - you can't snap a weapon you can't reach.
@@ -1517,7 +1512,7 @@ export function describeWeapon(weaponId) {
   const behavior = WEAPONS[weaponId] || {};
 
   // Not every weapon has a flat attackInterval or a single damage number
-  // (the Whip has charge/recovery, its damage is a min-max range).
+  // (the Bow draws on hold, its damage is a min-max range).
   const attackInterval = stats.attackInterval || stats.recovery || (stats.quickShot && stats.quickShot.attackInterval) || 0;
   const damage = weaponId === 'bow'
     ? `${stats.draw.minDamage}-${stats.draw.maxDamage} (hold)`
@@ -1539,13 +1534,13 @@ export function describeWeapon(weaponId) {
     spikedShield: ['Block', stats.block ? stats.block.cooldownMiss : 0],
     iceSpear: ['Pierce Lunge', stats.ability ? stats.ability.cooldown : 0],
     chakram: ['throw', stats.throwAttack ? stats.throwAttack.cooldown : 0],
-    whip: ['Disarm', stats.ability ? stats.ability.cooldown : 0],
+    whip: ['Tangle', stats.tangle ? stats.tangle.cooldown : 0],
     snowball: ['Ice Patch', 0],
     scythe: ['Scythe Throw', stats.doubleTap ? stats.doubleTap.cooldown : 0],
   }[weaponId] || (stats.ability ? [stats.ability.name, stats.ability.cooldown || 0] : ['alt move', 0]);
 
   const holdInfo = weaponId === 'whip'
-    ? [`charge (${stats.charge.minTime}-${stats.charge.maxTime} s hold)`, 0]
+    ? ['Disarm', stats.ability ? stats.ability.cooldown : 0]
     : weaponId === 'swords'
       ? ['Block', stats.block ? stats.block.cooldown : 0]
       : weaponId === 'snowball'
@@ -1573,9 +1568,7 @@ export function describeWeapon(weaponId) {
   if (behavior.onTap) {
     moves.push(weaponId === 'spikedShield'
       ? `Tap = Reflect${cooldownSuffix(stats.ability.cooldown)}`
-      : weaponId === 'whip'
-        ? `Tap = Tangle${cooldownSuffix(stats.tangle.cooldown)}`
-        : weaponId === 'bow'
+      : weaponId === 'bow'
           ? `Tap = rapid volley (${stats.rapidVolley.shots} arrows)${cooldownSuffix(stats.rapidVolley.cooldown)}`
           : `Tap = attack (${tapInterval}s)`);
   }

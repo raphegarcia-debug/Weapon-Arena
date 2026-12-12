@@ -808,8 +808,9 @@ export function createPlayer(index, spawn, input) {
       // Whirlwinding slows you down a little.
       if ((buffs.get('whirlSlow') || 0) > 0) speed *= 1 - GAME_CONFIG.weapons.greatsword.ability.moveSlow;
       // Charging a whip slows you down.
-      if (charge.left || charge.right) {
-        speed *= GAME_CONFIG.weapons.whip.charge.moveSpeedWhileCharging;
+      const whipCharge = GAME_CONFIG.weapons.whip.charge;
+      if ((charge.left || charge.right) && whipCharge) {
+        speed *= whipCharge.moveSpeedWhileCharging;
       }
       // Ice patches are slippery: you slide a little faster.
       if ((buffs.get('iceSlide') || 0) > 0) speed *= 1.3;

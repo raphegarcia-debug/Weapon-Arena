@@ -53,10 +53,6 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
 
   // How long to hold for a charge weapon: better bots charge closer to max.
   function holdTimeFor(weaponId) {
-    const stats = WEAPONS[weaponId];
-    if (weaponId === 'whip' && stats && stats.charge) {
-      return 1.1 + tuning.chargeSkill * (stats.charge.maxTime - 1.1);
-    }
     if (weaponId === 'bow') return 1.3 + tuning.chargeSkill * 1.2;
     return 0.6;
   }
