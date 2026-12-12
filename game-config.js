@@ -987,7 +987,7 @@ const GAME_CONFIG = {
       name: "Wand", hands: 1, category: "ranged",
       damage: 0, attackInterval: 1.0, range: 20,
       boltSpeed: 26,
-      shock: { name: "Shock Bolt", cooldown: 18, damagePerSecond: 1.5, duration: 2.5 },
+      shock: { name: "Shock Bolt", cooldown: 18, damagePerSecond: 1.5, duration: 5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
         name: "Lightning Storm", cooldown: 15, chargeTime: 1,
@@ -995,12 +995,12 @@ const GAME_CONFIG = {
         ticks: 10, strikeEvery: 1, boltsPerTick: 3,   // 10 seconds of bolts
         areaRadius: 1.8, areaDuration: 1.5, warnTime: 0.5,
         aimPrecision: 0.8, damage: 5,
-        shock: { damagePerSecond: 1.25, duration: 2 },
+        shock: { damagePerSecond: 1.25, duration: 2.5 },
         frost: { damagePerSecond: 1.1, duration: 2 }
       },
       ability: {
         name: "Lightning Storm", cooldown: 15,
-        desc: "Tap: shock bolt - 1.5 dmg/s for 2.5 s, it never stops attacks (18 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then for 10 s a wave every second - 1 bolt at 80% of the predicted spot + 2 random ones (they can hit the caster). Each area warns 0.5 s, strikes for 5 damage + shock (1.25 dmg/s) + frost (1.1 dmg/s) for 2 s, then lingers 1.5 s."
+        desc: "Tap: shock bolt - 1.5 dmg/s for 5 s, it never stops attacks (18 s cooldown). Double-tap: hard ice - 2 s freeze, 5 s frost, 1.1 dmg/s (8 s cooldown). Hold: charge 1 s, then for 10 s a wave every second - 1 bolt at 80% of the predicted spot + 2 random ones (they can hit the caster). Each area warns 0.5 s, strikes for 5 damage + shock (1.25 dmg/s, 2.5 s) + frost (1.1 dmg/s) for 2 s, then lingers 1.5 s."
       }
     }
   },
@@ -1113,13 +1113,13 @@ const GAME_CONFIG = {
       phases: [
         { id: 1, name: "Hexing", fromHealthPercent: 100, damageMultiplier: 1.00, moveSpeedMultiplier: 1.000, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
         { id: 2, name: "Cursing", fromHealthPercent: 66, damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
-        { id: 3, name: "Bedlam", fromHealthPercent: 33, damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 0.975, cooldownMultiplier: 0.975 }
+        { id: 3, name: "Bedlam", fromHealthPercent: 33, damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 0.975, cooldownMultiplier: 0.85 }
       ],
       phaseTransition: { roarTime: 1.2, invulnerable: true },
       ai: {
         reactionTime: 0.14, thinkInterval: 0.10, aimError: 1, aggression: 0.80, abilityUseChance: 0.90,
         defendSkill: 0.20, strafeSkill: 0.80, kiteSkill: 0.90, hazardAwareness: 1.00, mistakeChance: 0.02,
-        dodgeSkill: 0.6, alwaysAggressive: true
+        dodgeSkill: 0.6, alwaysAggressive: true, useAllGestures: true
       },
       resistances: { hardControlDuration: 0.6, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.6, frostSlow: 0.2 },
       abilities: [],

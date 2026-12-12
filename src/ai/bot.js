@@ -224,7 +224,9 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       // Its abilities only interrupt when they are all off cooldown; while
       // any of them is cooling down it always falls back to the melee attack.
       if (tuning.alwaysAggressive) {
-        const abilitiesReady = self.getCooldown(hand) <= 0;
+        // Some fighters (the Witch) always try all three gestures; the rest
+        // stick to melee while any ability is cooling down.
+        const abilitiesReady = tuning.useAllGestures === true || self.getCooldown(hand) <= 0;
         const roll = Math.random();
         const abilityChance = tuning.abilityUseChance * 0.4;
         if (abilitiesReady && roll < abilityChance / 2) {
