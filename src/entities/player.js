@@ -1655,7 +1655,16 @@ export function createPlayer(index, spawn, input) {
     teleportBehind,
     getEffects: () => effects,
     getMoveMultiplier: () => getMoveMultiplier(effects),
-    getStatusList: () => getStatusList(effects),
+    getStatusList: () => {
+      const list = getStatusList(effects);
+      // Show the drunk potion effect and how long it still lasts.
+      let potionTime = 0;
+      for (const [name, time] of buffs) {
+        if (name.startsWith('potion:')) potionTime = Math.max(potionTime, time);
+      }
+      if (potionTime > 0) list.push({ type: 'potion', stacks: 1, time: potionTime });
+      return list;
+    },
     getDotDps: () => ({ ...lastDps }),
     isKo: () => ko,
     isAttacking: () => Boolean(attacks.left || attacks.right),

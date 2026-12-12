@@ -653,6 +653,7 @@ body {
 .status-shock { color: #ffe066; }
 .status-frostbite { color: #9fe0ff; }
 .status-stunned { color: #ffd166; }
+.status-potion { color: #e0a0ff; }
 
 .damage-number .combo-tag {
   margin-left: 4px;

@@ -26,6 +26,7 @@ const STATUS_ICONS = {
   frost: '\u2744',
   freezing: '\u273B',
   soulDrain: '\u2726',
+  potion: '\u2697',
   frozen: '\u2746',
   asleep: 'Zz',
   rooted: '\u2304',

@@ -992,7 +992,7 @@ const GAME_CONFIG = {
       storm: {
         name: "Lightning Storm", cooldown: 15, chargeTime: 1,
         // Every second: 1 bolt at 80% of the predicted spot + 2 random ones.
-        ticks: 3, strikeEvery: 1, boltsPerTick: 3,
+        ticks: 10, strikeEvery: 1, boltsPerTick: 3,   // 10 seconds of bolts
         areaRadius: 1.8, areaDuration: 1.5, warnTime: 0.5,
         aimPrecision: 0.8, damage: 5,
         shock: { damagePerSecond: 1.25, duration: 2 },

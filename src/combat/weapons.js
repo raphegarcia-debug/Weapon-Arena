@@ -1561,7 +1561,7 @@ export const WEAPONS = {
         const option = drink.options[Math.floor(Math.random() * drink.options.length)];
         ctx.player.setBuff(`potion:${option.id}`, drink.duration);
         ctx.player.setBuff('drinking', 0.5); // drinking animation
-        ctx.player.setNotice(`Drank: ${option.label}`);
+        ctx.player.setNotice(`Drank: ${option.label} (${drink.duration}s)`);
 
         // The empty bottle flies at the opponent's predicted spot.
         const from = new THREE.Vector3(ctx.player.root.position.x, GLOBAL.chestHeight, ctx.player.root.position.z);
