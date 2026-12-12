@@ -928,8 +928,15 @@ export function createPlayer(index, spawn, input) {
   }
 
   function disarmHand(hand, duration) {
-    // The boss can't be disarmed.
+    // The boss can't be disarmed by a Disarm attack.
     if (immuneStates.has('disarm')) return;
+    setBuff(`disarm:${hand}`, duration);
+  }
+
+  // A weapon physically leaving the hand (thrown, knocked loose, dropped)
+  // always empties it - even for a boss immune to Disarm attacks. Otherwise
+  // the fighter keeps the weapon in hand AND drops a copy.
+  function dropHand(hand, duration = 999) {
     setBuff(`disarm:${hand}`, duration);
   }
 
@@ -1431,6 +1438,7 @@ export function createPlayer(index, spawn, input) {
     setCooldown,
     tryAttackCooldown,
     disarmHand,
+    dropHand,
     tryBlock,
     tryParry,
     dashTowards,

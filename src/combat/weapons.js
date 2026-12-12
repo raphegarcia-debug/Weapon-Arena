@@ -193,7 +193,7 @@ function interceptDash(ctx) {
       ctx.player.root.position.z -= dirZ * dash.rebound;
       ctx.player.applyControl('wallstun', dash.stuckTime);
       ctx.player.setNotice(`${ctx.stats.name} stuck in the wall!`);
-      ctx.player.disarmHand(ctx.hand, 999);
+      ctx.player.dropHand(ctx.hand);
       ctx.pickups.spawn(stuckX, stuckZ, {
         hand: ctx.hand,
         weaponId: ctx.weaponId,
@@ -262,7 +262,7 @@ function impaleThrow(ctx) {
   });
 
   // The spear left the hand; it comes back when you pick it up again.
-  ctx.player.disarmHand(ctx.hand, 999);
+  ctx.player.dropHand(ctx.hand);
   return true;
 }
 
@@ -331,7 +331,7 @@ function executeThrow(ctx) {
   });
 
   // You lose the axe until you retrieve it.
-  ctx.player.disarmHand(ctx.hand, 999);
+  ctx.player.dropHand(ctx.hand);
   return true;
 }
 
@@ -742,7 +742,7 @@ export const WEAPONS = {
         });
 
         // The hand is empty until the patch dies down.
-        ctx.player.disarmHand(ctx.hand, ctx.stats.throw.firePatchDuration);
+        ctx.player.dropHand(ctx.hand, ctx.stats.throw.firePatchDuration);
         return true;
       }, 'throw');
     },
@@ -864,7 +864,7 @@ export const WEAPONS = {
           life: 10, escalate: true, seek: true,
           meta: { stickToWall: true },
         });
-        if (threw) ctx.player.disarmHand(ctx.hand, 999);
+        if (threw) ctx.player.dropHand(ctx.hand);
         return threw;
       }
       return attack(ctx);
@@ -879,7 +879,7 @@ export const WEAPONS = {
           bury: { onHitStacks: t.bleed, onHitDuration: 3, pullStacks: 3, pullDuration: 2, offset: 0.3, pullReturn: true },
           meta: { stickToWall: true },
         });
-        if (threw) ctx.player.disarmHand(ctx.hand, 999);
+        if (threw) ctx.player.dropHand(ctx.hand);
         return threw;
       }, 'chakramThrow');
     },
@@ -1371,7 +1371,7 @@ export const WEAPONS = {
                   const dropDelay = slot * chain.dropStagger;
                   slot += 1;
                   ctx.schedule(() => {
-                    hit.disarmHand(hand, 999);
+                    hit.dropHand ? hit.dropHand(hand) : hit.disarmHand(hand, 999);
                     ctx.pickups.spawn(hit.root.position.x, hit.root.position.z, {
                       hand,
                       weaponId: id,
@@ -1464,7 +1464,7 @@ export const WEAPONS = {
           },
         });
         // The scythe leaves both hands until it comes back (or is picked up).
-        for (const side of ['left', 'right']) ctx.player.disarmHand(side, 999);
+        for (const side of ['left', 'right']) ctx.player.dropHand(side);
         return true;
       }, 'scytheThrow');
     },
