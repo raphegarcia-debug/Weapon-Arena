@@ -148,5 +148,21 @@ export function createAudio() {
       thump({ from: 120, to: 40, duration: 0.4, gain: 0.7 });
       tone({ frequency: 420, slideTo: 110, duration: 0.5, gain: 0.14, type: 'square' });
     },
+
+    // Frenzy cutscene: a deep rumble, rising tension, then an impact.
+    cutscene: () => {
+      whoosh({ from: 900, to: 120, duration: 1.1, gain: 0.5, q: 0.6 });
+      tone({ frequency: 110, slideTo: 220, duration: 0.9, gain: 0.1, type: 'sawtooth' });
+      setTimeout(() => {
+        thump({ from: 160, to: 40, duration: 0.5, gain: 0.7 });
+        tone({ frequency: 880, slideTo: 220, duration: 0.4, gain: 0.08, type: 'square' });
+      }, 650);
+    },
+
+    // A lightning crack (the storm charge and bolt bursts).
+    thunder: () => {
+      whoosh({ from: 2400, to: 300, duration: 0.35, gain: 0.55, q: 1.8 });
+      thump({ from: 140, to: 35, duration: 0.6, gain: 0.6 });
+    },
   };
 }

@@ -229,9 +229,9 @@ export function createPlayer(index, spawn, input) {
       y += 1.25;
     }
     // Extra bolts branching out of the wand.
-    for (let b = 0; b < 3; b += 1) {
+    for (let b = 0; b < 5; b += 1) {
       const branch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 0.05), stormBoltMaterial);
-      const angle = (b / 3) * Math.PI * 2;
+      const angle = (b / 5) * Math.PI * 2;
       branch.position.set(0.15 + Math.cos(angle) * 0.5, 2.6, 0.25 + Math.sin(angle) * 0.2);
       branch.rotation.z = (Math.random() - 0.5) * 1.4;
       branch.rotation.x = (Math.random() - 0.5) * 1.0;

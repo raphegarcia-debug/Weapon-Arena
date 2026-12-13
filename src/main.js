@@ -30,6 +30,16 @@ import { resolveLook } from './entities/character.js';
 
 const app = document.getElementById('app');
 
+// Full-screen flash used by the cutscenes and the lightning burst.
+const screenFlash = document.createElement('div');
+screenFlash.id = 'screen-flash';
+document.body.appendChild(screenFlash);
+function flashScreen() {
+  screenFlash.classList.remove('is-flashing');
+  void screenFlash.offsetWidth; // restart the animation
+  screenFlash.classList.add('is-flashing');
+}
+
 // ------------------------------------------------------------
 // Renderer
 // ------------------------------------------------------------
@@ -1013,6 +1023,8 @@ function update(dt, time) {
         // focuses on the boss, and its move lands halfway through.
         if (phase.id === 3) {
           hud.showBanner('FRENZY!', 1.2);
+          audio.cutscene();
+          flashScreen();
           match.cutscene = { time: 1.4, duration: 1.4, bossId: match.bossId, done: false };
 
           // The Reaper's cutscene: a purple chain reels the opponent into his
@@ -1137,6 +1149,8 @@ function update(dt, time) {
           if (match.witchStorm.charge <= 0) {
             // The blinding flash as the bolts burst out of her wand.
             if (players[1].castStormBolt) players[1].castStormBolt();
+            audio.thunder();
+            flashScreen();
           }
         } else {
           match.witchStorm.timer -= dt;
