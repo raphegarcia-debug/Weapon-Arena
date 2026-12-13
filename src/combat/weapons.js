@@ -16,6 +16,11 @@ const EFFECTS = GAME_CONFIG.effects;
 // Bow draw timing, keyed per fighter hand (hold start -> release).
 const drawStarted = new Map();
 
+// Don't drop a second copy of a weapon that is already lying on the floor.
+function alreadyDropped(pickups, owner, weaponId) {
+  return pickups.list.some((item) => item.data && item.data.owner === owner && item.data.weaponId === weaponId);
+}
+
 // Weapons loaded into the Cannon, per hand.
 const loadedWeapons = new Map();
 let loadToken = 0;
@@ -988,7 +993,7 @@ export const WEAPONS = {
           const lockHands = stats && stats.hands === 2 ? ['left', 'right'] : [hand];
           for (const locked of lockHands) ctx.opponent.disarmHand(locked, 999);
 
-          ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
+          if (!alreadyDropped(ctx.pickups, ctx.opponent, weaponId)) ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
             hand: lockHands[0],
             hands: lockHands,
             weaponId,
@@ -1399,6 +1404,8 @@ export const WEAPONS = {
                   const dropDelay = slot * chain.dropStagger;
                   slot += 1;
                   ctx.schedule(() => {
+                    // Already dropped once: never duplicate it.
+                    if (alreadyDropped(ctx.pickups, hit, id)) return;
                     hit.dropHand ? hit.dropHand(hand) : hit.disarmHand(hand, 999);
                     ctx.pickups.spawn(hit.root.position.x, hit.root.position.z, {
                       hand,
@@ -1647,7 +1654,9 @@ export const WEAPONS = {
       // 1 at 80% of the predicted spot and 2 at random places. Each area
       // warns, strikes and lingers (it can hit the caster too).
       const storm = ctx.stats.storm;
-      return ability(ctx, storm.cooldown, () => {
+      // Its cooldown only starts when the storm is done.
+      if (ctx.player.getCooldownFor(ctx.hand, 'storm') > 0) return false;
+      {
         ctx.schedule(() => {
           for (let tick = 0; tick < storm.ticks; tick += 1) {
             ctx.schedule(() => {
@@ -1677,8 +1686,10 @@ export const WEAPONS = {
             }, tick * storm.strikeEvery);
           }
         }, storm.chargeTime);
+        // The cooldown starts when the storm is over.
+        ctx.schedule(() => ctx.player.setCooldown(ctx.hand, storm.cooldown, 'storm'), storm.chargeTime + storm.ticks * storm.strikeEvery);
         return true;
-      }, 'storm');
+      }
     },
   },
 };

@@ -74,6 +74,9 @@ export function createInput(target = window) {
 
   function onKeyDown(event) {
     if (event.repeat) return; // OS key repeat is not a new press
+    // Typing in a text field (naming a fighter) is not gameplay input.
+    const target = event.target;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
     if (disabledPlayers.has(CODE_OWNER.get(event.code))) return; // a bot owns that slot
     if (PREVENT_DEFAULT.has(event.code)) event.preventDefault();
     press(event.code);

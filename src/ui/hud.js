@@ -48,7 +48,7 @@ const STATUS_ICONS = {
   dizzy: '\u2736',
 };
 
-export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onMaps, onModes } = {}) {
+export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onMaps, onModes, onPause } = {}) {
   const root = document.createElement('div');
   root.id = 'hud';
   document.body.appendChild(root);
@@ -278,7 +278,15 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     if (onModes) onModes();
   });
 
-  quickActions.append(restartButton, weaponsButton, customizeQuick, mapsQuick, modesQuick);
+  const pauseQuick = document.createElement('button');
+  pauseQuick.type = 'button';
+  pauseQuick.className = 'quick-button';
+  pauseQuick.textContent = '\u275A\u275A PAUSE';
+  pauseQuick.addEventListener('click', () => {
+    if (onPause) onPause();
+  });
+
+  quickActions.append(restartButton, weaponsButton, customizeQuick, mapsQuick, modesQuick, pauseQuick);
   document.body.appendChild(quickActions);
 
   // ---- Public API -------------------------------------------

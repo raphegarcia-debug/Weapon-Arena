@@ -122,6 +122,12 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
     nameInput.addEventListener('input', () => {
       states[index].look.name = nameInput.value;
     });
+    // Enter finishes naming (and gives the keyboard back to the menu).
+    nameInput.addEventListener('keydown', (event) => {
+      if (event.code !== 'Enter') return;
+      nameInput.blur();
+      event.preventDefault();
+    });
     panel.appendChild(nameInput);
 
     const rowsEl = document.createElement('div');

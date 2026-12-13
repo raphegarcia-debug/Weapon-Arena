@@ -516,6 +516,13 @@ export function createPlayer(index, spawn, input) {
     return kinds[Math.floor(Math.random() * kinds.length)];
   }
 
+  // A speed potion also shortens every cooldown (all weapons and the slide).
+  function potionCooldownScale() {
+    if ((buffs.get('potion:speed') || 0) <= 0) return 1;
+    const option = potionOption('speed');
+    return option && option.cooldownBonus ? 1 - option.cooldownBonus : 1;
+  }
+
   function tintPotion(hand) {
     const model = weaponModels[hand];
     const kind = potionKinds[hand];
@@ -554,7 +561,7 @@ export function createPlayer(index, spawn, input) {
     // The boss's puddle is purple, the player's is their outline color.
     slide.color = puddleColorOverride || look.weaponColor;
     slide.timeLeft = slide.duration;
-    dodgeCooldown = dodgeCooldownTime;
+    dodgeCooldown = dodgeCooldownTime * potionCooldownScale();
     return true;
   }
 
@@ -1111,14 +1118,14 @@ export function createPlayer(index, spawn, input) {
   function tryCooldown(hand, seconds, key = 'default') {
     const id = `${hand}:${key}`;
     if ((cooldowns.get(id) || 0) > 0) return false;
-    // Boss phases can shorten cooldowns.
-    cooldowns.set(id, seconds * cooldownMultiplier);
+    // Boss phases and a speed potion can shorten cooldowns.
+    cooldowns.set(id, seconds * cooldownMultiplier * potionCooldownScale());
     return true;
   }
 
   function setCooldown(hand, seconds, key = 'default') {
     const id = `${hand}:${key}`;
-    cooldowns.set(id, Math.max(cooldowns.get(id) || 0, seconds * cooldownMultiplier));
+    cooldowns.set(id, Math.max(cooldowns.get(id) || 0, seconds * cooldownMultiplier * potionCooldownScale()));
   }
 
   function tryAttackCooldown(hand, seconds) {

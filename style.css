@@ -739,6 +739,54 @@ body {
 .touch-pad.p2 { flex-direction: row-reverse; }
 .touch-pad.p2 .touch-actions { align-items: flex-end; }
 
+/* Analog joystick (solo modes) */
+.touch-joystick {
+  display: none;
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 1px solid rgba(201, 162, 90, 0.5);
+  background: radial-gradient(circle, rgba(20, 16, 12, 0.45), rgba(20, 16, 12, 0.2));
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: rgba(201, 162, 90, 0.5);
+  border: 1px solid rgba(201, 162, 90, 0.85);
+}
+
+/* Solo modes: joystick on the left, attacks + slide on the right. */
+#touch-controls.is-solo .touch-dpad { display: none; }
+#touch-controls.is-solo .touch-joystick { display: block; }
+#touch-controls.is-solo .touch-pad.p2 { display: none !important; }
+#touch-controls.is-solo .touch-actions { gap: 14px; }
+#touch-controls.is-solo .touch-button { width: 74px; height: 74px; font-size: 14px; border-radius: 18px; }
+#touch-controls.is-solo .touch-actions .touch-button { width: 84px; height: 56px; }
+
+/* Phones: menu buttons along the top; the joystick replaces the side pause button. */
+@media (max-width: 900px), (pointer: coarse) {
+  #quick-actions {
+    top: 8px;
+    right: 8px;
+    left: 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+  #quick-actions .quick-button { padding: 6px 10px; font-size: 10px; }
+  #pause-button { display: none; }
+}
+
 #touch-controls.is-hidden { display: none; }
 
 /* Right-side quick actions */

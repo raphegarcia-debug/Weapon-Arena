@@ -213,6 +213,7 @@ const hud = createHud(camera, {
   onCustomize: () => openCustomize(),
   onMaps: () => openMapSelect('quick'),
   onModes: () => openModeSelect(),
+  onPause: () => togglePause(),
 });
 
 // Combos (Milestone 11): 1H weapon-pair bonuses with a per-combo cooldown and
@@ -765,6 +766,8 @@ function update(dt, time) {
     && (match.state === 'entrance' || match.state === 'fight' || match.state === 'ko');
   input.setPlayerKeyboardEnabled(1, !botLive);
   touchControls?.setPlayerEnabled(1, !botLive);
+  // Solo modes use the phone layout: joystick left, actions right.
+  touchControls?.setSoloMode(match.mode === 'pvbot' || match.mode === 'boss');
 
   // The HUD only belongs to a live match: hide it under full-screen menus.
   const menuOpen = match.state === 'title' || match.state === 'customize' || match.state === 'select'

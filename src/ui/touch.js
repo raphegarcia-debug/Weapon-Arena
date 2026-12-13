@@ -41,6 +41,52 @@ export function createTouchControls(input) {
     const pad = document.createElement('div');
     pad.className = `touch-pad ${index === 0 ? 'p1' : 'p2'}`;
 
+    // Analog joystick (shown in solo modes instead of the d-pad). It drives
+    // the same movement keys as the keyboard.
+    const joystick = document.createElement('div');
+    joystick.className = 'touch-joystick';
+    const knob = document.createElement('div');
+    knob.className = 'touch-joystick-knob';
+    joystick.appendChild(knob);
+
+    const stickHeld = new Set();
+    const stickMove = (event) => {
+      const rect = joystick.getBoundingClientRect();
+      let dx = (event.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+      let dy = (event.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+      const length = Math.hypot(dx, dy);
+      if (length > 1) { dx /= length; dy /= length; }
+      knob.style.transform = `translate(${dx * 30}px, ${dy * 30}px)`;
+
+      const wanted = new Set();
+      if (dy < -0.35) wanted.add(controls.up);
+      if (dy > 0.35) wanted.add(controls.down);
+      if (dx < -0.35) wanted.add(controls.left);
+      if (dx > 0.35) wanted.add(controls.right);
+      for (const code of stickHeld) if (!wanted.has(code)) { input.release(code); stickHeld.delete(code); }
+      for (const code of wanted) if (!stickHeld.has(code)) { input.press(code); stickHeld.add(code); }
+    };
+    const stickStop = () => {
+      for (const code of stickHeld) input.release(code);
+      stickHeld.clear();
+      knob.style.transform = '';
+    };
+    joystick.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      joystick.setPointerCapture(event.pointerId);
+      stickMove(event);
+    });
+    joystick.addEventListener('pointermove', (event) => {
+      if (joystick.hasPointerCapture(event.pointerId)) stickMove(event);
+    });
+    joystick.addEventListener('pointerup', (event) => {
+      stickStop();
+      if (joystick.hasPointerCapture(event.pointerId)) joystick.releasePointerCapture(event.pointerId);
+    });
+    joystick.addEventListener('pointercancel', stickStop);
+    joystick.addEventListener('contextmenu', (event) => event.preventDefault());
+    pad.appendChild(joystick);
+
     // Movement pad.
     const dpad = document.createElement('div');
     dpad.className = 'touch-dpad';
@@ -84,5 +130,11 @@ export function createTouchControls(input) {
     });
   }
 
-  return { root, setLoadouts, setPlayerEnabled: (index, enabled) => { if (pads[index]) pads[index].style.display = enabled ? '' : 'none'; } };
+  return {
+    root,
+    setLoadouts,
+    setPlayerEnabled: (index, enabled) => { if (pads[index]) pads[index].style.display = enabled ? '' : 'none'; },
+    // Solo modes (vs Bot / Boss) show a joystick and one action pad.
+    setSoloMode: (enabled) => root.classList.toggle('is-solo', Boolean(enabled)),
+  };
 }

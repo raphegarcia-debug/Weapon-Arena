@@ -958,7 +958,7 @@ const GAME_CONFIG = {
 
     potion: {
       name: "Potion", hands: 1, category: "throwing",
-      damage: 0, attackInterval: 1.0, range: 18,
+      damage: 0, attackInterval: 1.0, range: 10,
       ammo: { max: 1, refillEvery: 6 },      // 6 s reload
       throwSpeed: 16,
       puddle: {
@@ -971,7 +971,7 @@ const GAME_CONFIG = {
         name: "Drink", cooldown: 8, duration: 6,
         // One of these is picked at random.
         options: [
-          { id: "speed", label: "Speed +5%", speedBonus: 0.05 },
+          { id: "speed", label: "Speed +5%", speedBonus: 0.05, cooldownBonus: 0.025 },
           { id: "attackSpeed", label: "Attack speed +2.5%", attackSpeedBonus: 0.025 },
           { id: "damage", label: "Damage +3%", damageBonus: 0.03 }
         ],
@@ -990,13 +990,13 @@ const GAME_CONFIG = {
       shock: { name: "Shock Bolt", cooldown: 6.5, damagePerSecond: 1.5, duration: 5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
-        name: "Lightning Storm", cooldown: 15, chargeTime: 1,
+        name: "Lightning Storm", cooldown: 11, chargeTime: 1, // cooldown starts when the storm ends
         // Every second: 1 bolt at 80% of the predicted spot + 2 random ones.
-        ticks: 10, strikeEvery: 1, boltsPerTick: 3,   // 10 seconds of bolts
+        ticks: 10, strikeEvery: 1, boltsPerTick: 5,   // 10 seconds: 1 aimed + 4 random bolts
         areaRadius: 1.8, areaDuration: 1.5, warnTime: 0.5,
         aimPrecision: 0.8, damage: 5,
-        shock: { damagePerSecond: 1.25, duration: 2.5 },
-        frost: { damagePerSecond: 1.1, duration: 2 }
+        shock: { damagePerSecond: 1.5, duration: 2 },
+        frost: { damagePerSecond: 1, duration: 2 }
       },
       ability: {
         name: "Lightning Storm", cooldown: 15,
@@ -1024,7 +1024,7 @@ const GAME_CONFIG = {
   boss: {
     soulRipper: {
       id: "soulRipper",
-      name: "The Soul Ripper",
+      name: "The Soul Reaper",
       maxHealth: 200,                 // the player has 100
       damageResistance: 0.01,         // takes 1% less damage
       scale: 1.75,                    // about 3.1 m tall
