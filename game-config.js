@@ -962,7 +962,7 @@ const GAME_CONFIG = {
     potion: {
       name: "Potion", hands: 1, category: "throwing",
       damage: 0, attackInterval: 1.0, range: 10,
-      ammo: { max: 1, refillEvery: 6 },      // 6 s reload
+      ammo: { max: 1, refillEvery: 2.5 },    // 2.5 s reload
       throwSpeed: 16,
       puddle: {
         radius: 2.2, duration: 5, stunDuration: 2.5, damage: 5,
@@ -1017,7 +1017,7 @@ const GAME_CONFIG = {
       // Broom flight: the Witch uses it in phases 2-3; a player needs the
       // wand + potion combo (double-tap the potion). Melee misses while flying.
       broom: {
-        duration: 3, speedBonus: 0.1, cooldown: 6, landingTime: 0.3,
+        duration: 3, speedBonus: 0.25, cooldown: 6, landingTime: 0.3,
         // The broom sprays a random hex in a cone in front of it.
         cone: { range: 3.5, angle: 60, interval: 0.4, effectDuration: 1, damage: 0.5, kinds: ["shock", "frost", "poison"] }
       },

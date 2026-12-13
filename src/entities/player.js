@@ -192,6 +192,20 @@ export function createPlayer(index, spawn, input) {
   let splashTime = 0;
   const popHop = { timeLeft: 0, duration: 0.3 };
 
+  // The bolt fired into the sky when the lightning storm starts.
+  const stormBolt = new THREE.Group();
+  {
+    const boltMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false });
+    for (let i = 0; i < 8; i += 1) {
+      const segment = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.7, 0.09), boltMaterial);
+      segment.position.y = 1.2 + i * 1.5;
+      stormBolt.add(segment);
+    }
+    stormBolt.visible = false;
+    root.add(stormBolt);
+  }
+  let stormBoltTime = 0;
+
   // The shield held up in front while blocking.
   const blockShield = new THREE.Group();
   {
@@ -590,6 +604,12 @@ export function createPlayer(index, spawn, input) {
 
   function isFlying() {
     return broom.timeLeft > 0;
+  }
+
+  // Shoot a bolt into the sky (the storm's activation animation).
+  function castStormBolt() {
+    stormBoltTime = 0.45;
+    stormBolt.visible = true;
   }
 
   // The broom's cone hex: a random shock, frost or poison.
@@ -1196,6 +1216,16 @@ export function createPlayer(index, spawn, input) {
       rig.legs.right.rotation.x = -swing;
       rig.knees.left.rotation.x = Math.max(0, -swing) * KNEE_BEND;
       rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
+    }
+
+    // The sky bolt crackles briefly, then vanishes.
+    if (stormBoltTime > 0) {
+      stormBoltTime = Math.max(0, stormBoltTime - dt);
+      for (const segment of stormBolt.children) {
+        segment.position.x = (Math.random() - 0.5) * 0.35;
+        segment.position.z = (Math.random() - 0.5) * 0.2;
+      }
+      if (stormBoltTime === 0) stormBolt.visible = false;
     }
 
     // Splash ring and pop hop animate after the puddle slide.
@@ -1885,6 +1915,7 @@ export function createPlayer(index, spawn, input) {
     getDodgeCooldown: () => dodgeCooldown,
     startBroomFlight,
     isFlying,
+    castStormBolt,
     getBroomCooldown: () => broomCooldown,
     getDashTurnPenalty,
     getVelocity: () => moveVelocity,

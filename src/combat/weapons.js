@@ -1734,6 +1734,8 @@ export const WEAPONS = {
       const storm = ctx.stats.storm;
       // Its cooldown only starts when the storm is done.
       if (ctx.player.getCooldownFor(ctx.hand, 'storm') > 0) return false;
+      // Shoot a bolt into the sky to call the storm down.
+      if (ctx.player.castStormBolt) ctx.player.castStormBolt();
       {
         ctx.schedule(() => {
           for (let tick = 0; tick < storm.ticks; tick += 1) {
@@ -1913,8 +1915,8 @@ export function handleGesture(ctx, gesture) {
   if (ammo.value <= 0
     && !((gesture === 'holdStart' || gesture === 'doubleTap') && ctx.weaponId === 'javelins')
     && !(gesture === 'holdStart' && ctx.weaponId === 'snowball')
-    // The potion's drink has its own cooldown: it works during the reload.
-    && !(gesture === 'holdStart' && ctx.weaponId === 'potion')
+    // The potion's abilities have their own cooldowns: they work during the reload.
+    && !(ctx.weaponId === 'potion' && (gesture === 'holdStart' || gesture === 'doubleTap'))
     && !(gesture === 'tap' && ctx.stats && ctx.stats.meleeTap)) {
     if (gesture !== 'holdRelease') {
       ctx.player.setNotice(ammo.refillEvery > 0 ? `${ctx.stats.name} reloading` : `Pick up your ${ctx.stats.name}`);
