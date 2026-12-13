@@ -8,7 +8,7 @@ function keyName(code) {
 }
 
 // ---- Title -------------------------------------------------
-export function createTitleScreen(container, { onFight }) {
+export function createTitleScreen(container, { onFight, onFullscreen }) {
   const root = document.createElement('div');
   root.id = 'title-screen';
 
@@ -37,7 +37,16 @@ export function createTitleScreen(container, { onFight }) {
   controlsButton.className = 'title-button is-secondary';
   controlsButton.textContent = 'CONTROLS';
 
-  actions.append(fightButton, controlsButton);
+  // Fullscreen straight from the main menu (handy on phones).
+  const fullscreenButton = document.createElement('button');
+  fullscreenButton.type = 'button';
+  fullscreenButton.className = 'title-button is-secondary';
+  fullscreenButton.textContent = 'FULLSCREEN';
+  fullscreenButton.addEventListener('click', () => {
+    if (onFullscreen) onFullscreen();
+  });
+
+  actions.append(fightButton, controlsButton, fullscreenButton);
 
   // Controls sheet, opened by the CONTROLS button.
   const controlsPanel = document.createElement('div');

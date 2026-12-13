@@ -116,7 +116,7 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
     // Editable fighter name (saved with the look).
     const nameInput = document.createElement('input');
     nameInput.type = 'text';
-    nameInput.maxLength = 14;
+    nameInput.maxLength = 23;
     nameInput.className = 'cz-name-input';
     nameInput.placeholder = `PLAYER ${index + 1}`;
     nameInput.addEventListener('input', () => {

@@ -380,6 +380,7 @@ const titleScreen = createTitleScreen(document.body, {
     match.state = 'mode';
     modeSelect.open();
   },
+  onFullscreen: () => toggleFullscreen(),
 });
 
 // ---- Mode and difficulty (chosen before customizing) ------

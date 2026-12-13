@@ -739,9 +739,9 @@ body {
 .touch-pad.p2 { flex-direction: row-reverse; }
 .touch-pad.p2 .touch-actions { align-items: flex-end; }
 
-/* Analog joystick (solo modes) */
+/* Analog joystick (all touch modes) */
 .touch-joystick {
-  display: none;
+  display: block;
   position: relative;
   width: 132px;
   height: 132px;
@@ -764,9 +764,9 @@ body {
   border: 1px solid rgba(201, 162, 90, 0.85);
 }
 
+/* The d-pad is replaced by the joystick everywhere. */
+.touch-dpad { display: none; }
 /* Solo modes: joystick on the left, attacks + slide on the right. */
-#touch-controls.is-solo .touch-dpad { display: none; }
-#touch-controls.is-solo .touch-joystick { display: block; }
 #touch-controls.is-solo .touch-pad.p2 { display: none !important; }
 #touch-controls.is-solo .touch-pad.p1 { width: 100%; justify-content: space-between; }
 #touch-controls.is-solo .touch-actions { gap: 14px; }
