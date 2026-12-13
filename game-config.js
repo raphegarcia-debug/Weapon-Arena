@@ -994,7 +994,7 @@ const GAME_CONFIG = {
         // Every second: 1 bolt at 80% of the predicted spot + 2 random ones.
         ticks: 10, strikeEvery: 1, boltsPerTick: 5,   // 10 seconds: 1 aimed + 4 random bolts
         areaRadius: 1.8, areaDuration: 1.5, warnTime: 0.5,
-        aimPrecision: 0.8, damage: 5,
+        aimPrecision: 0.8, damage: 0, // its whole 5 damage is the shock + frostbite
         shock: { damagePerSecond: 1.5, duration: 2 },
         frost: { damagePerSecond: 1, duration: 2 }
       },

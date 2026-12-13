@@ -305,7 +305,8 @@ const weaponSelect = createWeaponSelect(document.body, {
 // After the weapons are chosen: the map menu, or straight into the boss arena.
 function startMatch() {
   if (match.mode === 'boss') {
-    // Each boss fights in its own arena.
+    // Each boss fights in its own arena, always - never a random map.
+    randomMap = false;
     applyMap(resolveBossArena(match.bossId));
     resetRound();
   } else {
@@ -482,8 +483,8 @@ function togglePause() {
 }
 
 function resetRound(bannerText) {
-  // A randomized map is re-picked every round.
-  if (randomMap) applyMap(resolveMap('random'));
+  // A randomized map is re-picked every round (boss arenas are fixed).
+  if (randomMap && match.mode !== 'boss') applyMap(resolveMap('random'));
   // A fighter who picked the RANDOM option gets new weapons every round.
   loadouts.forEach((loadout, index) => {
     if (!randomLoadouts[index]) return;
