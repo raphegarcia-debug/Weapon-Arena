@@ -170,6 +170,17 @@ export function createPlayer(index, spawn, input) {
   root.add(broomCone);
   let broomConeTimer = 0;
 
+  // Battle Fury aura: a pulsing shell that shows power on the body.
+  const furyAura = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xff8a4d, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+  );
+  furyAura.scale.setScalar(0.85);
+  furyAura.position.y = 0.9;
+  furyAura.visible = false;
+  root.add(furyAura);
+  let furyPhase = 0;
+
   // Colored puddle shown during a Scythe dodge.
   const puddleMesh = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -800,6 +811,7 @@ export function createPlayer(index, spawn, input) {
     puddleMesh.visible = false;
     splashMesh.visible = false;
     iceBlock.visible = false;
+    furyAura.visible = false;
     splashTime = 0;
     popHop.timeLeft = 0;
     auraDamage = 0;
@@ -1271,6 +1283,17 @@ export function createPlayer(index, spawn, input) {
       }
       stormBoltMaterial.opacity = stormBoltTime / 0.45;
       if (stormBoltTime === 0) stormBolt.visible = false;
+    }
+
+    // Battle Fury aura: pulse around the fighter while the buff runs.
+    if ((buffs.get('fistFury') || 0) > 0) {
+      furyPhase += dt * 8;
+      furyAura.visible = true;
+      furyAura.scale.setScalar(0.85 + Math.abs(Math.sin(furyPhase)) * 0.12);
+      furyAura.material.opacity = 0.1 + Math.abs(Math.sin(furyPhase)) * 0.1;
+      furyAura.rotation.y += dt * 2;
+    } else if (furyAura.visible) {
+      furyAura.visible = false;
     }
 
     // Splash ring and pop hop animate after the puddle slide.
