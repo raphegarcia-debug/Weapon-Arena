@@ -31,7 +31,8 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
   // Some fighters (the boss) open the round by attacking, not by circling.
   let opening = tuning.openingRush === true;
   // In its last phase the boss stops backing off and can't use its hold.
-  let noRetreat = false;
+  // Aggressive fighters (the bosses) never back off.
+  let noRetreat = tuning.alwaysAggressive === true;
   let noHold = false;
   // If the bot barely moves while trying to, it flips the way it goes
   // around obstacles.
@@ -304,6 +305,12 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     else if (distance < minRange) move = noRetreat ? dir : { x: -dir.x, z: -dir.z }; // back off (unless frenzied)
     else move = { x: -dir.z * strafeDir * tuning.strafeSkill, z: dir.x * strafeDir * tuning.strafeSkill };
 
+    // Aggressive fighters keep pressing in instead of hovering at range.
+    if (tuning.alwaysAggressive && distance <= maxRange) {
+      move.x = move.x * 0.5 + dir.x * 0.6;
+      move.z = move.z * 0.5 + dir.z * 0.6;
+    }
+
     // Avoid highlighted hazard areas (warned or active) on the way: steer
     // around them instead of walking straight through.
     if (dangerZones.length) {
@@ -391,11 +398,13 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
 
     // Stay in the open: near a wall, steer back toward the middle with
     // enough force to undo a retreat or a chase into it.
-    const margin = 2;
-    if (self.root.position.x > bounds.halfWidth - margin) move.x -= 1.5;
-    if (self.root.position.x < -bounds.halfWidth + margin) move.x += 1.5;
-    if (self.root.position.z > bounds.halfDepth - margin) move.z -= 1.5;
-    if (self.root.position.z < -bounds.halfDepth + margin) move.z += 1.5;
+    // Aggressive fighters aren't scared off the wall (weaker pull inside).
+    const margin = tuning.alwaysAggressive ? 0.8 : 2;
+    const wallPush = tuning.alwaysAggressive ? 0.8 : 1.5;
+    if (self.root.position.x > bounds.halfWidth - margin) move.x -= wallPush;
+    if (self.root.position.x < -bounds.halfWidth + margin) move.x += wallPush;
+    if (self.root.position.z > bounds.halfDepth - margin) move.z -= wallPush;
+    if (self.root.position.z < -bounds.halfDepth + margin) move.z += wallPush;
     const length = Math.hypot(move.x, move.z);
     if (length > 1) {
       move.x /= length;
