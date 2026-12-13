@@ -173,7 +173,7 @@ export function createPlayer(index, spawn, input) {
   // Battle Fury aura: a pulsing shell that shows power on the body.
   const furyAura = new THREE.Mesh(
     new THREE.SphereGeometry(1, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0xff8a4d, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    new THREE.MeshBasicMaterial({ color: 0xff4d4d, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
   );
   furyAura.scale.setScalar(0.85);
   furyAura.position.y = 0.9;
@@ -1289,6 +1289,8 @@ export function createPlayer(index, spawn, input) {
     if ((buffs.get('fistFury') || 0) > 0) {
       furyPhase += dt * 8;
       furyAura.visible = true;
+      // The aura wears the fighter's outline color.
+      furyAura.material.color.set(look.weaponColor);
       furyAura.scale.setScalar(0.85 + Math.abs(Math.sin(furyPhase)) * 0.12);
       furyAura.material.opacity = 0.1 + Math.abs(Math.sin(furyPhase)) * 0.1;
       furyAura.rotation.y += dt * 2;
