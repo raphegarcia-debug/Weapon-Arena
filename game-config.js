@@ -548,6 +548,7 @@ const GAME_CONFIG = {
       greatsword:     { role: "melee",   range: [1.6, 2.8],  ability: "Whirlwind when the opponent is within 2.5 m." },
       // Boss weapons
       scythe:         { role: "melee",   range: [1.8, 3.2],  ability: "Throw when the opponent is 3-8 m away; Soul Aura when close and it has bonus health." },
+      fistsAndKicks: { role: "melee",   range: [0.7, 1.4],  ability: "Battle Fury when close; the kick at mid range." },
       bow:            { role: "ranged",  range: [8, 22],     ability: "Dodge when a melee wind-up or projectile is about to hit." },
       crossbow:       { role: "ranged",  range: [6, 20],     ability: "Triple Shot when the opponent is within 4 m." },
       cannon:         { role: "ranged",  range: [7, 20],     ability: "Chain Shot at 5-12 m when the opponent is not about to dodge; fire normally after a tangle." }
