@@ -245,9 +245,11 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
         // Some fighters (the Witch) always try all three gestures; the rest
         // stick to melee while any ability is cooling down.
         const abilitiesReady = tuning.useAllGestures === true || self.getCooldown(hand) <= 0;
+        // Mostly melee: long gestures must never starve the punches.
         const roll = Math.random();
-        const abilityChance = tuning.abilityUseChance * 0.4;
-        if (abilitiesReady && roll < abilityChance / 2) {
+        const abilityChance = tuning.abilityUseChance * 0.2;
+        const buffUp = self.getBuff && (self.getBuff('fistFury') > 0 || self.getBuff('stormActive') > 0);
+        if (abilitiesReady && !buffUp && roll < abilityChance / 2) {
           if (noHold) virtual.tap(hand); // holds are off in Frenzy
           else virtual.hold(hand, holdTimeFor(weaponId)); // aura / charge
         } else if (abilitiesReady && roll < abilityChance) {
