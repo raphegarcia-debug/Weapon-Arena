@@ -1581,7 +1581,7 @@ export const WEAPONS = {
       return attack(ctx, {
         stats: { ...ctx.stats, damage: kick.damage, onHit: {}, attackInterval: 0.3 },
         windUp: 0.1,
-        meta: { backKnock: kick.knockback, wallStun: kick.wallStun },
+        meta: { kick: true, backKnock: kick.knockback, wallStun: kick.wallStun },
       });
     },
     onHoldStart(ctx) {
@@ -1593,6 +1593,18 @@ export const WEAPONS = {
       ctx.schedule(() => {
         ctx.player.setBuff('fistFury', fury.duration);
         ctx.schedule(() => ctx.player.setCooldown(ctx.hand, fury.cooldown, 'fury'), fury.duration);
+
+        // The activation stomp cracks the floor and launches anyone nearby.
+        if (ctx.crack) ctx.crack(ctx.player.root.position.x, ctx.player.root.position.z);
+        if (ctx.burst) ctx.burst(ctx.player.root.position.x, ctx.player.root.position.z, 0xff8a4d);
+        const dx = ctx.opponent.root.position.x - ctx.player.root.position.x;
+        const dz = ctx.opponent.root.position.z - ctx.player.root.position.z;
+        if (Math.hypot(dx, dz) <= (fury.stompRadius || 2.5) + GLOBAL.playerRadius) {
+          ctx.opponent.takeDamage(fury.stompDamage || 0, 'direct');
+          ctx.opponent.applyKnockback(ctx.player.root.position, EFFECTS.knockback.heavy);
+          ctx.opponent.applyControl('stunned', fury.stompStun || 1.5);
+          ctx.onDamage({ target: ctx.opponent, amount: fury.stompDamage || 0, position: ctx.opponent.chestPosition() });
+        }
       }, fury.chargeTime);
       return true;
     },

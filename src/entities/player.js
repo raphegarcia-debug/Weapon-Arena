@@ -511,6 +511,16 @@ export function createPlayer(index, spawn, input) {
           if (!attack) {
             shoulder.rotation.set(-1.0, 0, sign * 0.3);
             elbow.rotation.x = -1.7;
+            figure.rotation.x = 0; // no leftover kick lean
+          } else if (attack.meta && attack.meta.kick) {
+            // Explosive kick: lean back and snap the right leg forward.
+            const t = Math.min(1, attack.elapsed / ((attack.windUp || 0.1) + 0.1));
+            rig.legs.right.rotation.x = -1.9 * t;
+            rig.knees.right.rotation.x = 0.25;
+            rig.legs.left.rotation.x = 0.35 * t;
+            figure.rotation.x = 0.22 * t;
+            shoulder.rotation.set(-0.5, 0, sign * 0.95); // arms out for balance
+            elbow.rotation.x = -0.6;
           } else {
             const t = attack.elapsed / attack.duration;
             const wind = attack.windUp / attack.duration;

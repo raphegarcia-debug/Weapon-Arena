@@ -876,6 +876,32 @@ function update(dt, time) {
         match.bossRoar = GAME_CONFIG.boss.soulRipper.phaseTransition.roarTime;
         bossPlayer.setBuff('invincible', match.bossRoar);
         hud.showBanner(`PHASE ${phase.id}: ${phase.name}`, 1.5);
+
+        // Every boss's Frenzy has its own cutscene moment.
+        if (phase.id === 3) {
+          match.slowMo = 0.6;
+          const bossPos = bossPlayer.root.position;
+          const playerPos = players[0].root.position;
+          const reach = Math.hypot(playerPos.x - bossPos.x, playerPos.z - bossPos.z);
+          hud.showBanner('FRENZY!', 1.2);
+
+          if (match.bossId === 'bob') {
+            // He stomps: 9 damage, launched until a wall, then stunned 2.5 s.
+            spawnCrack(bossPos.x, bossPos.z);
+            if (reach <= 3.5) {
+              players[0].takeDamage(9, 'direct');
+              players[0].applyKnockback(bossPos, 40, { wallStun: 2.5 });
+            }
+          } else if (match.bossId === 'soulRipper') {
+            // The Scythe's handle slams the floor: 5 damage, a slight push,
+            // a cracked floor and the frenzy bubble.
+            spawnCrack(bossPos.x, bossPos.z);
+            if (reach <= 3.5) {
+              players[0].takeDamage(5, 'direct');
+              players[0].applyKnockback(bossPos, GAME_CONFIG.effects.knockback.light);
+            }
+          }
+        }
       }
     }
   }

@@ -1002,7 +1002,9 @@ const GAME_CONFIG = {
       },
       fury: {
         name: "Battle Fury", chargeTime: 0.75, duration: 10, cooldown: 8,
-        speedBonus: 0.075, resistance: 0.025, damageBonus: 0.15, windUpBonus: 0.075, knockbackBonus: 0.05
+        speedBonus: 0.075, resistance: 0.025, damageBonus: 0.15, windUpBonus: 0.075, knockbackBonus: 0.05,
+        // The activation stomp: nearby fighters are launched and stunned.
+        stompRadius: 2.5, stompDamage: 7.5, stompStun: 1.5
       },
       ability: {
         name: "Battle Fury", cooldown: 8,
@@ -1205,7 +1207,7 @@ const GAME_CONFIG = {
       ai: {
         reactionTime: 0.16, thinkInterval: 0.1, aimError: 1, aggression: 0.95, abilityUseChance: 0.8,
         defendSkill: 0.3, strafeSkill: 0.6, kiteSkill: 0.2, hazardAwareness: 0.95, mistakeChance: 0.03,
-        dodgeSkill: 0.5, alwaysAggressive: true, useAllGestures: true, comboSpeed: 2.2   // swings fast enough to combo inside the 0.5 s flinch
+        dodgeSkill: 0.5, alwaysAggressive: true, useAllGestures: true, comboSpeed: 2.6   // swings fast enough to combo inside the 0.5 s flinch
       },
       resistances: { hardControlDuration: 0.75, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.8, frostSlow: 0.2 },
       abilities: [],
