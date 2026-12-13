@@ -517,9 +517,13 @@ export function createProjectileSystem(scene) {
       }
 
       // Solid props (castle pillars): bounce off, or stop and drop at the base.
+      // Ring blockers (the aura bubble) are walls at their edge instead.
       let blocked = false;
       for (const blocker of blockers) {
-        if (Math.hypot(p.position.x - blocker.x, p.position.z - blocker.z) > blocker.radius + p.radius) continue;
+        const distanceToBlocker = Math.hypot(p.position.x - blocker.x, p.position.z - blocker.z);
+        if (blocker.ring) {
+          if (Math.abs(distanceToBlocker - blocker.radius) > p.radius + 0.25) continue;
+        } else if (distanceToBlocker > blocker.radius + p.radius) continue;
         // Cannonball / Chain Shot hits chip away at a breakable pillar.
         if (blocker.onHit) blocker.onHit(p);
         if (p.bounces > 0) {
@@ -533,8 +537,8 @@ export function createProjectileSystem(scene) {
           const dot = p.direction.x * nx + p.direction.z * nz;
           p.direction.x -= 2 * dot * nx;
           p.direction.z -= 2 * dot * nz;
-          p.position.x = blocker.x + nx * (blocker.radius + p.radius + 0.02);
-          p.position.z = blocker.z + nz * (blocker.radius + p.radius + 0.02);
+          p.position.x = blocker.x + nx * (blocker.ring ? blocker.radius - p.radius - 0.02 : blocker.radius + p.radius + 0.02);
+          p.position.z = blocker.z + nz * (blocker.ring ? blocker.radius - p.radius - 0.02 : blocker.radius + p.radius + 0.02);
           p.mesh.position.copy(p.position);
           blocked = true;
         } else {

@@ -766,6 +766,11 @@ export function createPlayer(index, spawn, input) {
   function takeDamage(amount, kind = 'direct', hit = null) {
     if (ko || amount <= 0) return;
     if ((buffs.get('invincible') || 0) > 0) return;
+    // A direct hit shatters hard ice: 50% more damage, then a short stun.
+    if (kind === 'direct' && isHardIced()) {
+      amount *= 1.5;
+      breakHardIce();
+    }
     // Bonus health shields the fighter: it absorbs the damage first, and
     // damage taken by bonus health is reduced 25%.
     if (bonusHealth > 0) {
@@ -815,6 +820,7 @@ export function createPlayer(index, spawn, input) {
     auraMesh.visible = false;
     auraBarrier = false;
     auraAnchor = null;
+    auraForever = false;
     puddleMesh.visible = false;
     splashMesh.visible = false;
     iceBlock.visible = false;
@@ -1605,6 +1611,14 @@ export function createPlayer(index, spawn, input) {
 
   // ---- Status effect entry points (weapons, zones, combos) --
   function applyEffectToPlayer(type, data) {
+    // A NEW status effect shatters hard ice - 50% stronger and longer
+    // (the ones they already had before freezing don't).
+    if (isHardIced() && hardIceSnapshot && !hardIceSnapshot.has(type)) {
+      if (data && typeof data.damagePerSecond === 'number') {
+        data = { ...data, damagePerSecond: data.damagePerSecond * 1.5, duration: (data.duration || 0) * 1.5 };
+      }
+      breakHardIce();
+    }
     const applied = applyEffect(effects, type, data);
     // Resistant fighters shrug part of an effect off: its timer is shorter.
     const resistance = statusResistance[type];
@@ -1633,6 +1647,34 @@ export function createPlayer(index, spawn, input) {
     immuneStates.clear();
     for (const type of resistances.immuneTo || []) immuneStates.add(type);
     effects.stunProtectionTime = resistances.stunProtection || GLOBAL.stunProtection;
+  }
+
+  // ---- Hard ice (the Wand's freeze) --------------------------
+  // While encased, a NEW direct hit or a NEW status effect shatters it: that
+  // hit does 50% more and the victim is stunned 0.5 s. Effects they already
+  // had before freezing don't break it.
+  let hardIceSnapshot = null;
+
+  function applyHardIce(duration) {
+    const snapshot = new Set();
+    for (const [type, entry] of Object.entries(effects)) {
+      if (entry && typeof entry === 'object' && 'timer' in entry && entry.timer > 0) snapshot.add(type);
+    }
+    if (effects.control.type) snapshot.add(effects.control.type);
+    hardIceSnapshot = snapshot;
+    setBuff('hardIce', duration);
+  }
+
+  function isHardIced() {
+    return (buffs.get('hardIce') || 0) > 0;
+  }
+
+  function breakHardIce() {
+    if (!isHardIced()) return;
+    buffs.delete('hardIce');
+    hardIceSnapshot = null;
+    if (effects.control.type === 'frozen') effects.control = { type: null, timer: 0 };
+    applyControl(effects, 'stunned', 0.5);
   }
 
   // ---- Bonus health (the Scythe's resource) -----------------
@@ -1686,13 +1728,16 @@ export function createPlayer(index, spawn, input) {
   let auraBarrier = false;
   // The bubble stays where it was cast; it never follows the user.
   let auraAnchor = null;
+  // A boss bubble can last forever (no bonus-health burn).
+  let auraForever = false;
 
   // Start the Soul Aura. Its bubble is at its minimum at first, and every
   // 0.1 bonus health adds 2.5% to its range - 5% once the barrier is up.
   // The barrier itself is decided here: with 3+ bonus health it traps both
   // fighters and speeds the owner up for the whole aura.
-  function startSoulAura() {
+  function startSoulAura(options = {}) {
     const hold = GAME_CONFIG.weapons.scythe.hold;
+    auraForever = Boolean(options.forever);
     const duration = GAME_CONFIG.bonusHealth.auraDuration;
     const activated = bonusHealth;
 
@@ -1704,8 +1749,15 @@ export function createPlayer(index, spawn, input) {
     // The bonus health converts into a timer: 3 gives 10 s, more keeps
     // increasing at the same rate, and it never goes under 5 s.
     const ratio = activated / duration.fullAt;
-    buffs.set('soulAura', duration.min + ratio * (duration.max - duration.min));
-    bonusHealth = 0;
+    buffs.set('soulAura', auraForever ? Infinity : duration.min + ratio * (duration.max - duration.min));
+    if (!auraForever) bonusHealth = 0;
+  }
+
+  // The bubble's shape, for projectiles that bounce off it like a wall.
+  function getBarrier() {
+    if ((buffs.get('soulAura') || 0) <= 0) return null;
+    const center = auraAnchor || { x: root.position.x, z: root.position.z };
+    return { x: center.x, z: center.z, radius: auraRadius || GAME_CONFIG.weapons.scythe.hold.radius };
   }
 
   function tickSoulAura(dt, opponent, popups) {
@@ -1978,6 +2030,8 @@ export function createPlayer(index, spawn, input) {
     setMaxHealth,
     setDamageResistance,
     setAttackSpeedMultiplier,
+    applyHardIce,
+    isHardIced,
     setDodgeCooldownTime,
     setPuddleColor,
     applyResistances,
@@ -1985,6 +2039,7 @@ export function createPlayer(index, spawn, input) {
     addBonusHealth,
     spendBonusHealth,
     startSoulAura,
+    getBarrier,
     getBonusHealth: () => bonusHealth,
     applyKnockback,
     startCharge,

@@ -1721,6 +1721,8 @@ export const WEAPONS = {
             hit.applyControl('frozen', spell.freezeDuration);
             hit.applyEffect('frost', { duration: spell.frostDuration });
             hit.applyEffect('frostbite', { damagePerSecond: spell.damagePerSecond, duration: spell.frostDuration });
+            // Encased in hard ice: a new hit or status shatters it.
+            if (hit.applyHardIce) hit.applyHardIce(spell.freezeDuration);
             ctx.onDamage({ target: hit, amount: 0, position: hit.chestPosition(), type: 'frost' });
           },
         });

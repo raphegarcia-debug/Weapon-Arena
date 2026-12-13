@@ -935,7 +935,8 @@ function update(dt, time) {
       if (boss.id === 'soulRipper' && phase.id >= 3 && !match.bossFrenzyBubble) {
         match.bossFrenzyBubble = true;
         players[1].addBonusHealth(3);
-        players[1].startSoulAura();
+        // The bubble lasts for the whole round.
+        players[1].startSoulAura({ forever: true });
       }
 
       // The Witch's Frenzy: after a 1 s charge, a permanent storm of random
@@ -979,7 +980,12 @@ function update(dt, time) {
     combos.update(step, players);
 
     // Flying weapons hit people, walls or pillars; misses become pickups.
-    projectiles.update(step, players, arena.bounds, hazards.getBlockers());
+    // The aura bubble acts like a wall for thrown weapons (they bounce).
+    const barrierBlockers = players
+      .map((player) => (player.getBarrier ? player.getBarrier() : null))
+      .filter(Boolean)
+      .map((barrier) => ({ ...barrier, ring: true }));
+    projectiles.update(step, players, arena.bounds, [...hazards.getBlockers(), ...barrierBlockers]);
     pickups.update(step, players, (player, data) => {
       // Thrown weapons can only be retrieved by the fighter who threw them.
       if (data.owner && data.owner !== player) return false;
