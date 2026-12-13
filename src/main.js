@@ -553,6 +553,9 @@ function resetRound(bannerText) {
         getConveyors: () => hazards.getConveyors(),
     });
     match.bossPhase = 1;
+    // The Frenzy one-shots reset every round.
+    match.bossFrenzyBubble = false;
+    match.witchStorm = null;
     match.bossRoar = 0;
     // The boss bar is purple whatever the fighters' customization is.
     applyIdentityColors();

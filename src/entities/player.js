@@ -210,16 +210,29 @@ export function createPlayer(index, spawn, input) {
   let splashTime = 0;
   const popHop = { timeLeft: 0, duration: 0.3 };
 
-  // The bolt fired into the sky when the lightning storm starts.
+  // The bolt fired into the sky when the lightning storm starts: it leaves
+  // the wand tip and climbs to the sky, jagged, with a strike flash at the base.
   const stormBolt = new THREE.Group();
   const stormBoltMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false, transparent: true, opacity: 1 });
+  const stormFlashMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, opacity: 1 });
   {
-    for (let i = 0; i < 8; i += 1) {
-      const segment = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.7, 0.09), stormBoltMaterial);
-      segment.position.y = 1.2 + i * 1.5;
-      segment.scale.setScalar(Math.max(0.35, 1 - i * 0.09)); // tapers toward the sky
+    let x = 0.15;
+    let y = 1.9;
+    for (let i = 0; i < 11; i += 1) {
+      const segment = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.4, 0.08), stormBoltMaterial);
+      segment.position.set(x, y, 0.25);
+      segment.rotation.z = (Math.random() - 0.5) * 0.9;
+      segment.scale.setScalar(Math.max(0.3, 1 - i * 0.06)); // tapers toward the sky
+      segment.userData.baseX = x;
       stormBolt.add(segment);
+      x += (Math.random() - 0.5) * 0.5;
+      y += 1.25;
     }
+    // The strike flash right at the wand.
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), stormFlashMaterial);
+    flash.position.set(0.15, 1.9, 0.25);
+    flash.name = 'stormFlash';
+    stormBolt.add(flash);
     stormBolt.visible = false;
     root.add(stormBolt);
   }
@@ -1290,14 +1303,17 @@ export function createPlayer(index, spawn, input) {
       rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
     }
 
-    // The sky bolt crackles briefly, fades, then vanishes.
+    // The sky bolt crackles from the wand upward, flashes, fades, then vanishes.
     if (stormBoltTime > 0) {
       stormBoltTime = Math.max(0, stormBoltTime - dt);
       for (const segment of stormBolt.children) {
-        segment.position.x = (Math.random() - 0.5) * 0.35;
-        segment.position.z = (Math.random() - 0.5) * 0.2;
+        if (segment.name === 'stormFlash') continue;
+        segment.position.x = segment.userData.baseX + (Math.random() - 0.5) * 0.22;
       }
-      stormBoltMaterial.opacity = stormBoltTime / 0.45;
+      const fading = stormBoltTime / 0.45;
+      stormBoltMaterial.opacity = fading;
+      // The strike flash blinks fast at the wand, then fades.
+      stormFlashMaterial.opacity = fading * (Math.sin(stormBoltTime * 60) > 0 ? 1 : 0.3);
       if (stormBoltTime === 0) stormBolt.visible = false;
     }
 
