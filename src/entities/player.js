@@ -1629,7 +1629,8 @@ export function createPlayer(index, spawn, input) {
   function applyEffectToPlayer(type, data) {
     // A NEW status effect shatters hard ice - 50% stronger and longer
     // (the ones they already had before freezing don't).
-    if (isHardIced() && hardIceSnapshot && !hardIceSnapshot.has(type)) {
+    // Some attacks (thunderbolts, darts, snowballs) always shatter it (data.breakIce).
+    if (isHardIced() && (data && data.breakIce || hardIceSnapshot && !hardIceSnapshot.has(type))) {
       if (data && typeof data.damagePerSecond === 'number') {
         data = { ...data, damagePerSecond: data.damagePerSecond * 1.5, duration: (data.duration || 0) * 1.5 };
       }

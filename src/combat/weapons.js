@@ -1690,7 +1690,7 @@ export const WEAPONS = {
         speed: ctx.stats.boltSpeed, radius: 0.08, color: 0xffe066, homing: true,
         maxDistance: ctx.stats.range,
         resolve: (hit) => {
-          hit.applyEffect('shock', { damagePerSecond: shock.damagePerSecond, duration: shock.duration });
+          hit.applyEffect('shock', { damagePerSecond: shock.damagePerSecond, duration: shock.duration, breakIce: true });
           // A crackling yellow burst where it lands.
           if (ctx.burst) ctx.burst(hit.root.position.x, hit.root.position.z, 0xffe066);
           ctx.onDamage({ target: hit, amount: 0, position: hit.chestPosition(), type: 'shock' });
@@ -1734,8 +1734,11 @@ export const WEAPONS = {
       // 1 at 80% of the predicted spot and 2 at random places. Each area
       // warns, strikes and lingers (it can hit the caster too).
       const storm = ctx.stats.storm;
-      // Its cooldown only starts when the storm is done.
+      // Its cooldown only starts when the storm is done - so also refuse a
+      // second storm while one is still running.
       if (ctx.player.getCooldownFor(ctx.hand, 'storm') > 0) return false;
+      if (ctx.player.getBuff('stormActive') > 0) return false;
+      ctx.player.setBuff('stormActive', storm.chargeTime + storm.ticks * storm.strikeEvery + 0.1);
       // Shoot a bolt into the sky to call the storm down.
       if (ctx.player.castStormBolt) ctx.player.castStormBolt();
       {

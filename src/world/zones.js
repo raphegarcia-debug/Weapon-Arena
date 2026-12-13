@@ -143,8 +143,8 @@ export function createZoneSystem(scene) {
             const distance = Math.hypot(player.root.position.x - zone.x, player.root.position.z - zone.z);
             if (distance > zone.radius) continue;
             // No regular damage: the bolt's whole 5 damage is its shock + frostbite.
-            player.applyEffect('shock', { damagePerSecond: zone.data.shockDps, duration: zone.data.shockDuration });
-            player.applyEffect('frostbite', { damagePerSecond: zone.data.frostDps, duration: zone.data.frostDuration });
+            player.applyEffect('shock', { damagePerSecond: zone.data.shockDps, duration: zone.data.shockDuration, breakIce: true });
+            player.applyEffect('frostbite', { damagePerSecond: zone.data.frostDps, duration: zone.data.frostDuration, breakIce: true });
           }
         }
 
