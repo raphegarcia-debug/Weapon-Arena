@@ -8,7 +8,8 @@ import { loadSaved, saveSaved } from './storage.js';
 const CONTROLS = GAME_CONFIG.controls;
 const WEAPON_CFG = GAME_CONFIG.weapons;
 // The Scythe is a boss weapon: it only appears once the boss has been beaten.
-const isLocked = (id) => WEAPON_CFG[id].bossWeapon && !loadSaved('scytheUnlocked', false);
+// Boss weapons unlock when their boss is beaten (`<weaponId>Unlocked`).
+const isLocked = (id) => WEAPON_CFG[id].bossWeapon && !loadSaved(`${id}Unlocked`, false);
 const oneHanded = () => AVAILABLE_WEAPONS.filter((id) => WEAPON_CFG[id].hands !== 2 && !isLocked(id));
 const twoHanded = () => AVAILABLE_WEAPONS.filter((id) => WEAPON_CFG[id].hands === 2 && !isLocked(id));
 

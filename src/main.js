@@ -663,7 +663,12 @@ function finishRound() {
   // The boss fight is one fight, not best of three. Beating it unlocks the
   // Scythe for the player.
   if (match.mode === 'boss') {
-    if (match.winner === 0) saveSaved('scytheUnlocked', true);
+    if (match.winner === 0) {
+      // Beating a boss unlocks its weapon(s) for the player.
+      const beaten = GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper;
+      const rewardWeapons = [beaten.loadout && beaten.loadout.left, beaten.loadout && beaten.loadout.right].filter(Boolean);
+      for (const id of rewardWeapons) saveSaved(`${id}Unlocked`, true);
+    }
     match.state = 'results';
     const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);

@@ -299,13 +299,15 @@ export function createPlayer(index, spawn, input) {
     const potionAttack = (buffs.get('potion:attackSpeed') || 0) > 0 ? potionOption('attackSpeed') : null;
     const potionAttackScale = potionAttack ? 1 - potionAttack.attackSpeedBonus : 1;
     const interval = (options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale;
+    // Battle Fury quickens the wind-up as well.
+    const furyWind = (buffs.get('fistFury') || 0) > 0 ? 1 - GAME_CONFIG.weapons.fistsAndKicks.fury.windUpBonus : 1;
     attacks[hand] = {
       weaponId,
       stats,
       meta: options.meta || {},
       elapsed: 0,
       duration: options.duration || interval,
-      windUp: options.windUp !== undefined ? options.windUp : GLOBAL.windUpRatio * interval * windUpMultiplier,
+      windUp: (options.windUp !== undefined ? options.windUp : GLOBAL.windUpRatio * interval) * windUpMultiplier * furyWind,
       hasHit: false,
     };
     return true;
@@ -698,6 +700,8 @@ export function createPlayer(index, spawn, input) {
     if ((buffs.get('tangleGuard') || 0) > 0) amount *= 1 - GAME_CONFIG.weapons.whip.tangle.damageReduction;
     // Flat resistance (the boss shrugs off a part of every hit).
     if (damageResistance > 0) amount *= 1 - damageResistance;
+    // Battle Fury hardens you too.
+    if ((buffs.get('fistFury') || 0) > 0) amount *= 1 - GAME_CONFIG.weapons.fistsAndKicks.fury.resistance;
     // The Soul Barrier shields its owner a little too.
     if ((buffs.get('soulBarrier') || 0) > 0) {
       amount *= 1 - GAME_CONFIG.weapons.scythe.hold.barrier.resistanceBuff;
@@ -1148,6 +1152,8 @@ export function createPlayer(index, spawn, input) {
       }
       // Broom flight is a little faster.
       if (broom.timeLeft > 0) speed *= 1 + GAME_CONFIG.weapons.wand.broom.speedBonus;
+      // Battle Fury speeds you up too.
+      if ((buffs.get('fistFury') || 0) > 0) speed *= 1 + GAME_CONFIG.weapons.fistsAndKicks.fury.speedBonus;
 
       // Ice floor: accelerate and keep sliding instead of stopping instantly.
       if ((buffs.get('iceFloor') || 0) > 0) {
@@ -1248,6 +1254,17 @@ export function createPlayer(index, spawn, input) {
     }
 
     return effectResult.popups;
+  }
+
+  // Something disturbed you (a flinch from Fists & Kicks): drop whatever
+  // you were doing.
+  function disturb() {
+    attacks.left = null;
+    attacks.right = null;
+    charge.left = null;
+    charge.right = null;
+    poseHand('left', null);
+    poseHand('right', null);
   }
 
   // Fast weapons cancel slow wind-ups; the Mud Stick cancels everything.
@@ -1636,6 +1653,8 @@ export function createPlayer(index, spawn, input) {
   function applyKnockback(fromPosition, distance, options = {}) {
     // Bosses barely move when hit.
     distance *= knockbackMultiplier;
+    // Battle Fury pushes a little harder.
+    if ((buffs.get('fistFury') || 0) > 0) distance *= 1 + GAME_CONFIG.weapons.fistsAndKicks.fury.knockbackBonus;
     if (!(distance > 0)) return;
     const dx = root.position.x - fromPosition.x;
     const dz = root.position.z - fromPosition.z;
@@ -1841,6 +1860,7 @@ export function createPlayer(index, spawn, input) {
     tryAttackCooldown,
     disarmHand,
     dropHand,
+    disturb,
     tryBlock,
     tryParry,
     dashTowards,
@@ -1877,7 +1897,9 @@ export function createPlayer(index, spawn, input) {
       // A drunk potion can raise damage too.
       const drank = (buffs.get('potion:damage') || 0) > 0 ? potionOption('damage') : null;
       const potionBuff = drank ? 1 + drank.damageBonus : 1;
-      return damageMultiplier * barrierBuff * potionBuff;
+      // Battle Fury raises it as well.
+      const furyBuff = (buffs.get('fistFury') || 0) > 0 ? 1 + GAME_CONFIG.weapons.fistsAndKicks.fury.damageBonus : 1;
+      return damageMultiplier * barrierBuff * potionBuff * furyBuff;
     },
     set damageMultiplier(value) { damageMultiplier = value; },
     get windUpMultiplier() { return windUpMultiplier; },

@@ -284,6 +284,13 @@ export function buildWeaponModel(weaponId, color = 0xe63946) {
       break;
     }
 
+    case 'fistsAndKicks': {
+      // A wrapped fist with knuckle studs.
+      box(0.09, 0.09, 0.12, mats.leather, 0, 0, 0.05);
+      for (let i = 0; i < 3; i += 1) ball(0.014, mats.steel, -0.03 + i * 0.03, 0.05, 0.1);
+      break;
+    }
+
     default:
       box(0.06, 0.02, 0.5, mats.steel, 0, 0, 0.3);
   }

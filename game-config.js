@@ -986,6 +986,30 @@ const GAME_CONFIG = {
       }
     },
 
+    fistsAndKicks: {
+      name: "Fists & Kicks", hands: 2, category: "melee", bossWeapon: true,
+      damage: 2.5, attackInterval: 0.5, range: 1.4, windUp: 0.25,
+      // Every hit briefly stops the opponent and interrupts what they do.
+      onHit: { flinch: 0.1 },
+      // Chaining hits builds power; a 0.5 s pause resets it.
+      combo: {
+        window: 0.5, perHit: 0.1, atMax: 10, maxBonus: 0.18,
+        finisher: { knockback: "heavy", stun: 1, nextWindUp: 1, dizzy: 1 }
+      },
+      kick: {
+        name: "Explosive Kick", cooldown: 6, damage: 7.5, knockback: 3.5, wallStun: 1.5,
+        desc: "A flying kick: 7.5 damage + a medium knockback. Slamming them into a wall stuns 1.5 s."
+      },
+      fury: {
+        name: "Battle Fury", chargeTime: 0.75, duration: 10, cooldown: 8,
+        speedBonus: 0.075, resistance: 0.025, damageBonus: 0.15, windUpBonus: 0.075, knockbackBonus: 0.05
+      },
+      ability: {
+        name: "Battle Fury", cooldown: 8,
+        desc: "Tap: 2.5 damage on a 0.25 s wind-up that stuns 0.1 s and interrupts; each hit in a chain +10% damage, the 10th launches them and switches to +18%. Double-tap: explosive kick (7.5, wall stun). Hold: charge 0.75 s for 10 s of +7.5% speed, +2.5% resistance, +15% damage, faster wind-up and knockback. 8 s cooldown after it ends."
+      }
+    },
+
     wand: {
       name: "Wand", hands: 1, category: "ranged",
       damage: 0, attackInterval: 1.0, range: 20,
@@ -1154,6 +1178,53 @@ const GAME_CONFIG = {
         desc: "A tangled hexwood: muddy ground, crooked trees and violet witch-fire."
       },
       hud: { introTime: 2, healthBarColor: "#b06aff", victoryText: "VICTORY", defeatText: "DEFEAT" }
+    },
+
+    bob: {
+      id: "bob",
+      name: "Bob",
+      desc: "A bare-knuckle brawler who never stops swinging.",
+      maxHealth: 125,
+      damageResistance: 0.05,          // takes 5% less damage
+      scale: 1.1,
+      moveSpeed: 5.2,
+      lockedLook: true,
+      lockedWeapon: true,
+      loadout: { left: null, right: "fistsAndKicks" },
+      look: {
+        skin: "tan", hair: "none", hairColor: "black", hat: "headband", hatColor: "red",
+        accessory: "none", accessoryColor: "black", top: "tshirt", topColor: "red",
+        bottom: "shorts", bottomColor: "black", shoes: "boots", shoesColor: "black"
+      },
+      phases: [
+        { id: 1, name: "Warming Up", fromHealthPercent: 100, damageMultiplier: 1.00, moveSpeedMultiplier: 1.000, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
+        { id: 2, name: "Swinging",   fromHealthPercent: 66,  damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 1.000, cooldownMultiplier: 1.000 },
+        { id: 3, name: "Rampage",    fromHealthPercent: 33,  damageMultiplier: 1.05, moveSpeedMultiplier: 1.025, windUpMultiplier: 0.975, cooldownMultiplier: 0.975 }
+      ],
+      phaseTransition: { roarTime: 1.2, invulnerable: true },
+      ai: {
+        reactionTime: 0.16, thinkInterval: 0.1, aimError: 1, aggression: 0.95, abilityUseChance: 0.8,
+        defendSkill: 0.3, strafeSkill: 0.6, kiteSkill: 0.2, hazardAwareness: 0.95, mistakeChance: 0.03,
+        dodgeSkill: 0.5, alwaysAggressive: true, useAllGestures: true
+      },
+      resistances: { hardControlDuration: 0.75, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.8, frostSlow: 0.2 },
+      abilities: [],
+      arena: {
+        name: "The Brawl Pit",
+        bossOnly: true,
+        size: { width: 32, depth: 22 },
+        spawn: { player: { x: -12, z: 0 }, boss: { x: 8, z: 0 } },
+        braziers: [ { x: -14, z: -9 }, { x: 14, z: 9 }, { x: -14, z: 9 }, { x: 14, z: -9 } ],
+        hazards: [
+          { type: "spikeTrap", startOffset: 0, at: [ { x: -6, z: -5 }, { x: 6, z: 5 } ] },
+          { type: "spikeTrap", startOffset: 2, at: [ { x: -6, z: 5 }, { x: 6, z: -5 } ] },
+          { type: "spikeTrap", startOffset: 4, at: [ { x: 0, z: 0 } ] }
+        ],
+        customMechanics: [],
+        theme: { floor: "#4a3a30", wall: "#2a2018", sky: "#1a1410", fog: "#3a2a20", accent: "#ff8a4d" },
+        desc: "A gritty pit full of spike traps - keep moving or get skewered."
+      },
+      hud: { introTime: 1.8, healthBarColor: "#ff8a4d", victoryText: "VICTORY", defeatText: "DEFEAT" }
     }
   }
 };

@@ -127,6 +127,7 @@ export function applyOnHit(target, onHit = {}, attacker = null) {
   if (onHit.soulDrain) {
     target.applyEffect('soulDrain', typeof onHit.soulDrain === 'object' ? onHit.soulDrain : {});
   }
+  if (onHit.flinch) target.applyControl('flinch', onHit.flinch);
   if (onHit.knockback && attacker) {
     const distance = EFFECTS.knockback[onHit.knockback] || 0;
     target.applyKnockback(attacker.root.position, distance);
@@ -251,6 +252,8 @@ export function updateEffects(state, dt) {
 export function canAct(state) {
   const type = state.control.type;
   if (!type) return true;
+  // A flinch stops you for a split second (no stun protection after it).
+  if (type === 'flinch') return false;
   if (type === 'dizzy') return false; // can't attack, but can stumble around
   return type === 'rooted' || type === 'brickBake';
 }
@@ -258,6 +261,7 @@ export function canAct(state) {
 export function canMove(state) {
   const type = state.control.type;
   if (!type) return true;
+  if (type === 'flinch') return false;
   return type === 'brickBake' || type === 'dizzy';
 }
 

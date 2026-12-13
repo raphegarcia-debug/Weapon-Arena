@@ -16,6 +16,17 @@ const EFFECTS = GAME_CONFIG.effects;
 // Bow draw timing, keyed per fighter hand (hold start -> release).
 const drawStarted = new Map();
 
+// Fists & Kicks combo counters, per fighter.
+const fistCombos = new Map();
+function getFistCombo(player) {
+  let state = fistCombos.get(player.index);
+  if (!state) {
+    state = { count: 0, last: 0, finisher: false };
+    fistCombos.set(player.index, state);
+  }
+  return state;
+}
+
 // Don't drop a second copy of a weapon that is already lying on the floor.
 function alreadyDropped(pickups, owner, weaponId) {
   return pickups.list.some((item) => item.data && item.data.owner === owner && item.data.weaponId === weaponId);
@@ -1540,6 +1551,49 @@ export const WEAPONS = {
     },
   },
 
+  fistsAndKicks: {
+    onTap(ctx) {
+      const combo = ctx.stats.combo;
+      const state = getFistCombo(ctx.player);
+      // A stale combo resets after a pause.
+      if (performance.now() - state.last > combo.window * 1000) state.count = 0;
+
+      // After the 10th hit the next wind-up is long and leaves you dizzy.
+      if (state.finisher) {
+        const started = attack(ctx, { windUp: combo.finisher.nextWindUp, meta: { fistCombo: true } });
+        if (started) {
+          state.finisher = false;
+          ctx.player.applyControl('dizzy', combo.finisher.dizzy);
+        }
+        return started;
+      }
+      return attack(ctx, { windUp: ctx.stats.windUp, meta: { fistCombo: true } });
+    },
+    onDoubleTap(ctx) {
+      // Explosive kick: a quick flying kick with a medium knockback.
+      const kick = ctx.stats.kick;
+      if (ctx.player.getCooldownFor(ctx.hand, 'kick') > 0) return false;
+      ctx.player.setCooldown(ctx.hand, kick.cooldown, 'kick');
+      return attack(ctx, {
+        stats: { ...ctx.stats, damage: kick.damage, onHit: {}, attackInterval: 0.3 },
+        windUp: 0.1,
+        meta: { backKnock: kick.knockback, wallStun: kick.wallStun },
+      });
+    },
+    onHoldStart(ctx) {
+      // Battle Fury: charge first, then 10 s of buffs; the cooldown starts after.
+      const fury = ctx.stats.fury;
+      if (ctx.player.getCooldownFor(ctx.hand, 'fury') > 0) return false;
+      if (ctx.player.getBuff('fistFury') > 0 || ctx.player.getBuff('furyCharging') > 0) return false;
+      ctx.player.setBuff('furyCharging', fury.chargeTime);
+      ctx.schedule(() => {
+        ctx.player.setBuff('fistFury', fury.duration);
+        ctx.schedule(() => ctx.player.setCooldown(ctx.hand, fury.cooldown, 'fury'), fury.duration);
+      }, fury.chargeTime);
+      return true;
+    },
+  },
+
   potion: {
     onTap(ctx) {
       // Throw the potion; it leaves a puddle where it lands.
@@ -1939,6 +1993,24 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
     damage -= bleedPortionDamage;
   }
 
+  // Fists & Kicks: each chained hit hits harder; the 10th is a finisher.
+  if (meta.fistCombo) {
+    const combo = CFG.fistsAndKicks.combo;
+    const state = getFistCombo(attacker);
+    const now = performance.now();
+    if (now - state.last > combo.window * 1000) state.count = 0;
+    state.last = now;
+    state.count += 1;
+    const rate = state.count >= combo.atMax ? combo.maxBonus : combo.perHit;
+    damage *= 1 + (state.count - 1) * rate;
+    if (state.count >= combo.atMax) {
+      state.count = 0;
+      state.finisher = true;
+      target.applyKnockback(attacker.root.position, EFFECTS.knockback[combo.finisher.knockback]);
+      target.applyControl('stunned', combo.finisher.stun);
+    }
+  }
+
   target.takeDamage(damage, 'direct', {
     attackInterval: stats.attackInterval,
     interruptsEverything: Boolean(stats.interruptsEverything),
@@ -1947,6 +2019,8 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
   const onHit = { ...(stats.onHit || {}) };
   if (meta.bleedOverride) onHit.bleed = meta.bleedOverride;
   applyOnHit(target, onHit, attacker);
+  // A flinch stops the target and interrupts whatever they were doing.
+  if (onHit.flinch && target.disturb) target.disturb();
 
   if (meta.bleedExtra) target.applyEffect('bleed', { stacks: meta.bleedExtra });
   if (attacker.getBuff(`poisonCoat:${hand}`) > 0 || attacker.getBuff(`frostCoat:${hand}`) > 0 || attacker.getBuff(`ignite:${hand}`) > 0) {
