@@ -1560,6 +1560,10 @@ export const WEAPONS = {
       });
       return true;
     },
+    onDoubleTap(ctx) {
+      // Broom flight: only while holding the wand + potion combo.
+      return ctx.player.startBroomFlight ? ctx.player.startBroomFlight() : false;
+    },
     onHoldStart(ctx) {
       // Drink a random buff and hurl the empty bottle. Its own cooldown, so it
       // works during the potion's reload.
@@ -1746,6 +1750,7 @@ export function describeWeapon(weaponId) {
     snowball: ['Ice Patch', 0],
     scythe: ['Scythe Throw', stats.doubleTap ? stats.doubleTap.cooldown : 0],
     wand: ['Hard Ice', stats.freezeSpell ? stats.freezeSpell.cooldown : 0],
+    potion: ['broom flight', CFG.wand.broom ? CFG.wand.broom.cooldown : 0],
   }[weaponId] || (stats.ability ? [stats.ability.name, stats.ability.cooldown || 0] : ['alt move', 0]);
 
   const holdInfo = weaponId === 'whip'

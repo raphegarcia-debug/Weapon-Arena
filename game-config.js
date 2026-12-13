@@ -987,6 +987,9 @@ const GAME_CONFIG = {
       name: "Wand", hands: 1, category: "ranged",
       damage: 0, attackInterval: 1.0, range: 20,
       boltSpeed: 26,
+      // Broom flight: the Witch uses it in phases 2-3; a player needs the
+      // wand + potion combo (double-tap the potion). Melee misses while flying.
+      broom: { duration: 1.5, speedBonus: 0.07, cooldown: 3, landingTime: 0.3 },
       shock: { name: "Shock Bolt", cooldown: 6.5, damagePerSecond: 1.5, duration: 5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {
@@ -1013,6 +1016,7 @@ const GAME_CONFIG = {
     { weapons: ["daggers", "shurikens"],       name: "Ninja",          bonusDamage: 1.5, desc: "Dagger hits on a pinned enemy: +1.5 damage." },
     { weapons: ["daggers", "throwingKnives"],  name: "Assassin",       desc: "Shadow Step refills 1 knife." },
     { weapons: ["mudStick", "torch"],          name: "Brick Bake",     desc: "Burning a muddy enemy (hit by Mud Stick in the last 3s) slows them 40% for 1s." },
+    { weapons: ["potion", "wand"],             name: "Broom Flight",   desc: "Double-tap the potion to fly on a broom for 1.5s: melee misses you, you are 7% faster." },
     { weapons: ["flail", "throwingKnives"],    name: "Skeet Shot",     bonusDamage: 1.5, desc: "Knife hits on an enemy flying from knockback: +1.5 damage." }
   ],
 
@@ -1121,7 +1125,7 @@ const GAME_CONFIG = {
       ai: {
         reactionTime: 0.14, thinkInterval: 0.10, aimError: 1, aggression: 0.80, abilityUseChance: 0.90,
         defendSkill: 0.20, strafeSkill: 0.80, kiteSkill: 0.90, hazardAwareness: 1.00, mistakeChance: 0.02,
-        dodgeSkill: 0.6, alwaysAggressive: true, useAllGestures: true
+        dodgeSkill: 0.6, alwaysAggressive: true, useAllGestures: true, broomSkill: 0.6
       },
       resistances: { hardControlDuration: 0.6, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.6, frostSlow: 0.2 },
       abilities: [],

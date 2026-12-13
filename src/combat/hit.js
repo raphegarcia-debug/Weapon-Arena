@@ -10,6 +10,8 @@ const GLOBAL = GAME_CONFIG.global;
 export function meleeHitCheck(attacker, target, stats, ignoreArc = false) {
   if (target.isKo()) return false;
   if (target.isInvulnerable && target.isInvulnerable()) return false; // dodging
+  // Flying on a broom dodges melee - but not ranged or thrown attacks.
+  if (target.isFlying && target.isFlying()) return false;
 
   const dx = target.root.position.x - attacker.root.position.x;
   const dz = target.root.position.z - attacker.root.position.z;

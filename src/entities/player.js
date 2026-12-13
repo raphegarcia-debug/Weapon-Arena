@@ -134,6 +134,29 @@ export function createPlayer(index, spawn, input) {
   iceBlock.visible = false;
   root.add(iceBlock);
 
+  // Broom flight (the Witch; players need the wand + potion combo).
+  const broom = { timeLeft: 0, landing: 0 };
+  let broomCooldown = 0;
+  const broomMesh = new THREE.Group();
+  {
+    const broomHandle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.035, 1.3, 8),
+      new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.85 })
+    );
+    broomHandle.rotation.x = Math.PI / 2;
+    broomMesh.add(broomHandle);
+    const strawMaterial = new THREE.MeshStandardMaterial({ color: 0xc9a25a, roughness: 0.95 });
+    for (let i = 0; i < 5; i += 1) {
+      const straw = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 5), strawMaterial);
+      straw.rotation.x = -Math.PI / 2;
+      straw.position.set((i - 2) * 0.04, 0, -0.75);
+      broomMesh.add(straw);
+    }
+    broomMesh.position.set(0, 0.42, 0);
+    broomMesh.visible = false;
+    root.add(broomMesh);
+  }
+
   // Colored puddle shown during a Scythe dodge.
   const puddleMesh = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -408,6 +431,21 @@ export function createPlayer(index, spawn, input) {
       return;
     }
 
+    // Flying on the broom: arms out for balance.
+    if (broom.timeLeft > 0) {
+      shoulder.rotation.set(-1.2, 0, sign * 1.1);
+      elbow.rotation.x = -0.3;
+      return;
+    }
+
+    // Landing: the wand arm sweeps down to shrink the broom.
+    if (broom.landing > 0 && weaponIds[hand] === 'wand') {
+      const k = broom.landing / GAME_CONFIG.weapons.wand.broom.landingTime;
+      shoulder.rotation.set(-1.4 - k * 0.8, 0, sign * 0.3);
+      elbow.rotation.x = -0.6;
+      return;
+    }
+
     // Blocking: the arm comes up behind the shield, like a person guarding.
     if ((buffs.get(`block:${hand}`) || 0) > 0) {
       shoulder.rotation.set(-1.35, 0, sign * 0.45);
@@ -502,6 +540,25 @@ export function createPlayer(index, spawn, input) {
   function getDashTurnPenalty() {
     const bash = GAME_CONFIG.weapons.spikedShield.shieldBash;
     return Math.min(bash.maxTurnPenalty, dash.turns * bash.turnPenalty);
+  }
+
+  // ---- Broom flight --------------------------------------
+  function hasBroomCombo() {
+    // Only the wand + potion combo lets a fighter fly.
+    const ids = [weaponIds.left, weaponIds.right];
+    return ids.includes('potion') && ids.includes('wand');
+  }
+
+  function startBroomFlight() {
+    const broomCfg = GAME_CONFIG.weapons.wand.broom;
+    if (!broomCfg || broomCooldown > 0 || broom.timeLeft > 0 || broom.landing > 0) return false;
+    if (!hasBroomCombo()) return false;
+    broom.timeLeft = broomCfg.duration;
+    return true;
+  }
+
+  function isFlying() {
+    return broom.timeLeft > 0;
   }
 
   // A drunk potion's option (speed, attack speed or damage).
@@ -1021,6 +1078,8 @@ export function createPlayer(index, spawn, input) {
         const option = potionOption('speed');
         if (option) speed *= 1 + option.speedBonus;
       }
+      // Broom flight is a little faster.
+      if (broom.timeLeft > 0) speed *= 1 + GAME_CONFIG.weapons.wand.broom.speedBonus;
 
       // Ice floor: accelerate and keep sliding instead of stopping instantly.
       if ((buffs.get('iceFloor') || 0) > 0) {
@@ -1077,6 +1136,28 @@ export function createPlayer(index, spawn, input) {
       popHop.timeLeft = Math.max(0, popHop.timeLeft - dt);
       const t = 1 - popHop.timeLeft / popHop.duration;
       figure.position.y += Math.sin(Math.PI * t) * 0.35; // hop up and back down
+    }
+
+    // Broom flight: hover, then land and shrink the broom.
+    const broomCfg = GAME_CONFIG.weapons.wand.broom;
+    broomCooldown = Math.max(0, broomCooldown - dt);
+    if (broom.timeLeft > 0) {
+      broom.timeLeft = Math.max(0, broom.timeLeft - dt);
+      broomMesh.visible = true;
+      broomMesh.scale.setScalar(1);
+      broomMesh.rotation.y += dt * 0.5;
+      figure.position.y = 0.5 + Math.sin(walkPhase * 4) * 0.05;
+      if (broom.timeLeft === 0) {
+        // Touch down: the wand shrinks the broom away.
+        broom.landing = broomCfg.landingTime;
+        broomCooldown = broomCfg.cooldown;
+      }
+    } else if (broom.landing > 0) {
+      broom.landing = Math.max(0, broom.landing - dt);
+      const shrink = broom.landing / broomCfg.landingTime;
+      broomMesh.scale.setScalar(shrink);
+      figure.position.y = 0.5 * shrink;
+      if (broom.landing === 0) broomMesh.visible = false;
     }
 
     return effectResult.popups;
@@ -1695,6 +1776,9 @@ export function createPlayer(index, spawn, input) {
     isInvulnerable: () => slide.timeLeft > 0 || (buffs.get('invincible') || 0) > 0,
     isPuddle,
     getDodgeCooldown: () => dodgeCooldown,
+    startBroomFlight,
+    isFlying,
+    getBroomCooldown: () => broomCooldown,
     getDashTurnPenalty,
     getVelocity: () => moveVelocity,
     // Boss-phase modifiers (1 outside a boss fight). The Soul Barrier adds

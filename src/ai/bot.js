@@ -101,6 +101,12 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       return;
     }
 
+    // The Witch takes to her broom in the later phases (below 66% health).
+    if (tuning.broomSkill && self.startBroomFlight && self.getBroomCooldown && self.getBroomCooldown() <= 0) {
+      const healthPercent = self.maxHealth ? (self.health / self.maxHealth) * 100 : 100;
+      if (healthPercent <= 66 && Math.random() < tuning.broomSkill) self.startBroomFlight();
+    }
+
     const dx = opponent.root.position.x - self.root.position.x;
     const dz = opponent.root.position.z - self.root.position.z;
     const distance = Math.hypot(dx, dz) || 0.001;
