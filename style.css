@@ -768,6 +768,7 @@ body {
 #touch-controls.is-solo .touch-dpad { display: none; }
 #touch-controls.is-solo .touch-joystick { display: block; }
 #touch-controls.is-solo .touch-pad.p2 { display: none !important; }
+#touch-controls.is-solo .touch-pad.p1 { width: 100%; justify-content: space-between; }
 #touch-controls.is-solo .touch-actions { gap: 14px; }
 #touch-controls.is-solo .touch-button { width: 74px; height: 74px; font-size: 14px; border-radius: 18px; }
 #touch-controls.is-solo .touch-actions .touch-button { width: 84px; height: 56px; }
@@ -784,7 +785,6 @@ body {
     gap: 4px;
   }
   #quick-actions .quick-button { padding: 6px 10px; font-size: 10px; }
-  #pause-button { display: none; }
 }
 
 #touch-controls.is-hidden { display: none; }
@@ -1427,3 +1427,14 @@ body {
 /* Parallelogram health bars */
 .health-track { transform: skewX(-18deg); border-radius: 2px; }
 .health-side.p2 .health-track { transform: skewX(18deg); }
+
+/* Landscape phones: the weapon and map pickers scroll instead of squashing. */
+@media (max-height: 520px) {
+  #weapon-select,
+  #map-select {
+    justify-content: flex-start;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ws-players { align-items: flex-start; }
+}

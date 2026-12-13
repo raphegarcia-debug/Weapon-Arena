@@ -234,60 +234,7 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   results.appendChild(card);
   document.body.appendChild(results);
 
-  // ---- Quick actions on the right (work at any time) --------
-  const quickActions = document.createElement('div');
-  quickActions.id = 'quick-actions';
 
-  const restartButton = document.createElement('button');
-  restartButton.type = 'button';
-  restartButton.className = 'quick-button';
-  restartButton.textContent = '\u21BB RESTART';
-  restartButton.addEventListener('click', () => {
-    if (onRematch) onRematch();
-  });
-
-  const weaponsButton = document.createElement('button');
-  weaponsButton.type = 'button';
-  weaponsButton.className = 'quick-button';
-  weaponsButton.textContent = '\u2694 WEAPONS';
-  weaponsButton.addEventListener('click', () => {
-    if (onChangeWeapons) onChangeWeapons();
-  });
-
-  const customizeQuick = document.createElement('button');
-  customizeQuick.type = 'button';
-  customizeQuick.className = 'quick-button';
-  customizeQuick.textContent = '\u2726 CUSTOMIZE';
-  customizeQuick.addEventListener('click', () => {
-    if (onCustomize) onCustomize();
-  });
-
-  const mapsQuick = document.createElement('button');
-  mapsQuick.type = 'button';
-  mapsQuick.className = 'quick-button';
-  mapsQuick.textContent = '\u25C8 MAPS';
-  mapsQuick.addEventListener('click', () => {
-    if (onMaps) onMaps();
-  });
-
-  const modesQuick = document.createElement('button');
-  modesQuick.type = 'button';
-  modesQuick.className = 'quick-button';
-  modesQuick.textContent = '\u21C4 MODE';
-  modesQuick.addEventListener('click', () => {
-    if (onModes) onModes();
-  });
-
-  const pauseQuick = document.createElement('button');
-  pauseQuick.type = 'button';
-  pauseQuick.className = 'quick-button';
-  pauseQuick.textContent = '\u275A\u275A PAUSE';
-  pauseQuick.addEventListener('click', () => {
-    if (onPause) onPause();
-  });
-
-  quickActions.append(restartButton, weaponsButton, customizeQuick, mapsQuick, modesQuick, pauseQuick);
-  document.body.appendChild(quickActions);
 
   // ---- Public API -------------------------------------------
   function setRoundWins(index, wins) {

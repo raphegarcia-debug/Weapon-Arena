@@ -428,24 +428,38 @@ const bossSelect = createBossSelect(document.body, {
   },
 });
 
+// Leave the pause menu, then run the next screen's action.
+const leavePause = (next) => {
+  pauseMenu.close();
+  match.paused = false;
+  pauseButton.classList.remove('is-paused');
+  next();
+};
+
 const pauseMenu = createPauseMenu(document.body, {
-  onResume: () => {
-    pauseMenu.close();
-    match.paused = false;
-  },
-  onRestart: () => {
-    pauseMenu.close();
-    match.paused = false;
-    resetRound();
-  },
-  onQuit: () => {
-    pauseMenu.close();
-    match.paused = false;
+  onResume: () => leavePause(() => {}),
+  onRestart: () => leavePause(() => resetRound()),
+  // The old side buttons now live in the pause menu.
+  onWeapons: () => leavePause(() => openWeaponSelect()),
+  onCustomize: () => leavePause(() => openCustomize()),
+  onMaps: () => leavePause(() => openMapSelect('quick')),
+  onModes: () => leavePause(() => openModeSelect()),
+  onFullscreen: () => toggleFullscreen(),
+  onQuit: () => leavePause(() => {
     hud.hideResults();
     match.state = 'title';
     titleScreen.open();
-  },
+  }),
 });
+
+// Fullscreen for phones and desktops (the button lives in the pause menu).
+function toggleFullscreen() {
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  } else if (document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+}
 
 // On-screen pause button (left side). It freezes the fight and players, the
 // same as pressing Esc.

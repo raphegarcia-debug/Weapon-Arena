@@ -102,7 +102,7 @@ export function createTitleScreen(container, { onFight }) {
 }
 
 // ---- Pause -------------------------------------------------
-export function createPauseMenu(container, { onResume, onRestart, onQuit }) {
+export function createPauseMenu(container, { onResume, onRestart, onQuit, onWeapons, onCustomize, onMaps, onModes, onFullscreen }) {
   const root = document.createElement('div');
   root.id = 'pause-menu';
 
@@ -126,6 +126,12 @@ export function createPauseMenu(container, { onResume, onRestart, onQuit }) {
   };
   button('RESUME', onResume);
   button('RESTART ROUND', onRestart, true);
+  // The old side buttons live here now.
+  if (onWeapons) button('CHANGE WEAPONS', onWeapons, true);
+  if (onCustomize) button('CUSTOMIZE', onCustomize, true);
+  if (onMaps) button('CHANGE MAP', onMaps, true);
+  if (onModes) button('CHANGE MODE', onModes, true);
+  if (onFullscreen) button('FULLSCREEN', onFullscreen, true);
   button('QUIT TO TITLE', onQuit, true);
 
   card.append(title, actions);
