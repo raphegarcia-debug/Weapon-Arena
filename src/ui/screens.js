@@ -3,10 +3,6 @@
 
 const CONTROLS = GAME_CONFIG.controls;
 
-function keyName(code) {
-  return code.startsWith('Key') ? code.slice(3) : code;
-}
-
 // ---- Title -------------------------------------------------
 export function createTitleScreen(container, { onFight, onFullscreen }) {
   const root = document.createElement('div');
@@ -32,49 +28,21 @@ export function createTitleScreen(container, { onFight, onFullscreen }) {
   fightButton.textContent = 'FIGHT';
   fightButton.addEventListener('click', () => onFight());
 
-  const controlsButton = document.createElement('button');
-  controlsButton.type = 'button';
-  controlsButton.className = 'title-button is-secondary';
-  controlsButton.textContent = 'CONTROLS';
+  actions.append(fightButton);
 
-  // Fullscreen straight from the main menu (handy on phones).
+  // Fullscreen as a symbol in the bottom-right corner.
   const fullscreenButton = document.createElement('button');
   fullscreenButton.type = 'button';
-  fullscreenButton.className = 'title-button is-secondary';
-  fullscreenButton.textContent = 'FULLSCREEN';
+  fullscreenButton.className = 'title-fullscreen';
+  fullscreenButton.textContent = '\u26F6';
+  fullscreenButton.title = 'Fullscreen';
   fullscreenButton.addEventListener('click', () => {
     if (onFullscreen) onFullscreen();
   });
 
-  actions.append(fightButton, controlsButton, fullscreenButton);
-
-  // Controls sheet, opened by the CONTROLS button.
-  const controlsPanel = document.createElement('div');
-  controlsPanel.className = 'title-controls';
-  const controlLines = [
-    ['Move', `P1 ${keyName(CONTROLS.p1.up)}${keyName(CONTROLS.p1.left)}${keyName(CONTROLS.p1.down)}${keyName(CONTROLS.p1.right)} · P2 ARROWS`],
-    ['Attack', `P1 ${keyName(CONTROLS.p1.leftHand)} / ${keyName(CONTROLS.p1.rightHand)} · P2 ${keyName(CONTROLS.p2.leftHand)} / ${keyName(CONTROLS.p2.rightHand)}`],
-    ['Gestures', 'Tap = attack · Double-tap = alt move · Hold = ability'],
-    ['Slide', `P1 ${keyName(CONTROLS.p1.dodge)} · P2 ${keyName(CONTROLS.p2.dodge)}`],
-    ['Menus', 'Esc = pause / back · Arrow keys and W/A/S/D to navigate'],
-  ];
-  for (const [label, text] of controlLines) {
-    const line = document.createElement('div');
-    line.className = 'title-controls-line';
-    const strong = document.createElement('strong');
-    strong.textContent = label;
-    const span = document.createElement('span');
-    span.textContent = text;
-    line.append(strong, span);
-    controlsPanel.appendChild(line);
-  }
-  controlsPanel.hidden = true;
-  controlsButton.addEventListener('click', () => {
-    controlsPanel.hidden = !controlsPanel.hidden;
-  });
-
-  card.append(logo, tagline, actions, controlsPanel);
+  card.append(logo, tagline, actions);
   root.appendChild(card);
+  root.appendChild(fullscreenButton);
   container.appendChild(root);
 
   let isOpen = false;
@@ -82,12 +50,6 @@ export function createTitleScreen(container, { onFight, onFullscreen }) {
   function onKeyDown(event) {
     if (!isOpen) return;
     const code = event.code;
-    // C toggles the controls sheet (the same as clicking the button).
-    if (code === 'KeyC') {
-      controlsPanel.hidden = !controlsPanel.hidden;
-      event.preventDefault();
-      return;
-    }
     // Either player can start the match from the title.
     if (code === 'Enter' || code === 'Space' || code === CONTROLS.p1.rightHand || code === CONTROLS.p2.rightHand) {
       onFight();
