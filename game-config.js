@@ -961,7 +961,7 @@ const GAME_CONFIG = {
 
     potion: {
       name: "Potion", hands: 1, category: "throwing",
-      damage: 0, attackInterval: 1.0, range: 10,
+      damage: 0, attackInterval: 1.0, range: 15.4,   // the snowball's range +10%
       ammo: { max: 1, refillEvery: 2.5 },    // 2.5 s reload
       throwSpeed: 16,
       puddle: {
@@ -990,7 +990,7 @@ const GAME_CONFIG = {
       name: "Fists & Kicks", hands: 2, category: "melee", bossWeapon: true,
       damage: 2.5, attackInterval: 0.5, range: 1.4, windUp: 0.25,
       // Every hit briefly stops the opponent and interrupts what they do.
-      onHit: { flinch: 0.1 },
+      onHit: { flinch: 0.3 },                  // every hit freezes the opponent 0.3 s
       // Chaining hits builds power; a 0.5 s pause resets it.
       combo: {
         window: 0.5, perHit: 0.1, atMax: 10, maxBonus: 0.18,
@@ -1017,9 +1017,9 @@ const GAME_CONFIG = {
       // Broom flight: the Witch uses it in phases 2-3; a player needs the
       // wand + potion combo (double-tap the potion). Melee misses while flying.
       broom: {
-        duration: 3, speedBonus: 0.25, cooldown: 6, landingTime: 0.3,
+        duration: 3, speedBonus: 0.5, cooldown: 6, landingTime: 0.3,
         // The broom sprays a random hex in a cone in front of it.
-        cone: { range: 3.5, angle: 60, interval: 0.4, effectDuration: 1, damage: 0.5, kinds: ["shock", "frost", "poison"] }
+        cone: { range: 5.5, angle: 60, interval: 0.4, effectDuration: 1, damage: 0.5, kinds: ["shock", "frost", "poison"] }
       },
       shock: { name: "Shock Bolt", cooldown: 6.5, damagePerSecond: 1.5, duration: 5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },

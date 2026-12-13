@@ -194,11 +194,12 @@ export function createPlayer(index, spawn, input) {
 
   // The bolt fired into the sky when the lightning storm starts.
   const stormBolt = new THREE.Group();
+  const stormBoltMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false, transparent: true, opacity: 1 });
   {
-    const boltMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3a0, toneMapped: false });
     for (let i = 0; i < 8; i += 1) {
-      const segment = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.7, 0.09), boltMaterial);
+      const segment = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.7, 0.09), stormBoltMaterial);
       segment.position.y = 1.2 + i * 1.5;
+      segment.scale.setScalar(Math.max(0.35, 1 - i * 0.09)); // tapers toward the sky
       stormBolt.add(segment);
     }
     stormBolt.visible = false;
@@ -465,6 +466,41 @@ export function createPlayer(index, spawn, input) {
     const mainWeaponId = weaponIds[mainHand];
     const mainStats = mainWeaponId ? GAME_CONFIG.weapons[mainWeaponId] : null;
     if (mainStats && mainStats.hands === 2) {
+      // Fists & Kicks: boxing - the main hand jabs, the support hand guards.
+      if (mainWeaponId === 'fistsAndKicks') {
+        if (hand === mainHand) {
+          if (!attack) {
+            shoulder.rotation.set(-1.0, 0, sign * 0.3);
+            elbow.rotation.x = -1.7;
+          } else {
+            const t = attack.elapsed / attack.duration;
+            const wind = attack.windUp / attack.duration;
+            if (t < wind) {
+              // Cock the fist back.
+              shoulder.rotation.set(-0.7 - (t / (wind || 1)) * 0.3, 0, sign * 0.45);
+              elbow.rotation.x = -2.2;
+            } else {
+              // Snap the jab out.
+              const k = Math.min(1, (t - wind) / 0.3);
+              shoulder.rotation.set(-1.5, 0, sign * 0.05);
+              elbow.rotation.x = -2.2 + k * 2.0;
+            }
+          }
+        } else {
+          // Guard near the face.
+          shoulder.rotation.set(-1.15, 0, sign * 0.5);
+          elbow.rotation.x = -2.0;
+        }
+        return;
+      }
+
+      // Calling the storm: the wand points at the sky.
+      if (stormBoltTime > 0 && mainWeaponId === 'wand') {
+        shoulder.rotation.set(-2.6, 0, sign * 0.15);
+        elbow.rotation.x = -0.2;
+        return;
+      }
+
       solveSupportArm(hand, mainHand, mainStats.supportGrip || 0.2);
       return;
     }
@@ -1218,13 +1254,14 @@ export function createPlayer(index, spawn, input) {
       rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
     }
 
-    // The sky bolt crackles briefly, then vanishes.
+    // The sky bolt crackles briefly, fades, then vanishes.
     if (stormBoltTime > 0) {
       stormBoltTime = Math.max(0, stormBoltTime - dt);
       for (const segment of stormBolt.children) {
         segment.position.x = (Math.random() - 0.5) * 0.35;
         segment.position.z = (Math.random() - 0.5) * 0.2;
       }
+      stormBoltMaterial.opacity = stormBoltTime / 0.45;
       if (stormBoltTime === 0) stormBolt.visible = false;
     }
 
