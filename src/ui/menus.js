@@ -171,6 +171,11 @@ export function createWeaponSelect(container, { onStart, onBack }) {
     touchButton('\u25C0', -1);
     touchButton('\u25B6', 1);
 
+    // Combo badge: shown when the pair unlocks a combo.
+    const comboBadge = document.createElement('div');
+    comboBadge.className = 'ws-combo';
+    comboBadge.style.display = 'none';
+
     const detail = document.createElement('div');
     detail.className = 'ws-detail';
 
@@ -193,9 +198,9 @@ export function createWeaponSelect(container, { onStart, onBack }) {
       maybeStart();
     });
 
-    panel.append(name, randomizeItem, modes, slots, touchRow, detail, keys, ready);
+    panel.append(name, randomizeItem, modes, slots, comboBadge, touchRow, detail, keys, ready);
     columns.appendChild(panel);
-    views.push({ panel, randomizeItem, modes, modeEls, slotEls, detail, ready });
+    views.push({ panel, randomizeItem, modes, modeEls, slotEls, comboBadge, detail, ready });
   }
 
   // ---- Actions ----------------------------------------------
@@ -317,6 +322,19 @@ export function createWeaponSelect(container, { onStart, onBack }) {
         slot.textContent = info ? info.name : 'EMPTY';
         slot.classList.toggle('is-active', !state.ready && state.active === slotIndex + 1);
         slot.dataset.slot = state.mode === '2H' ? 'weapon' : slotIndex === 0 ? 'left' : 'right';
+      }
+
+      // Combo badge for the chosen pair.
+      const combo = state.mode === '1H'
+        ? GAME_CONFIG.combos.find((entry) => entry.weapons.every((weapon) => state.slots.includes(weapon)))
+        : null;
+      if (combo) {
+        view.comboBadge.textContent = combo.name === 'Broom Flight'
+          ? `\u26D3 ${combo.name} \u2014 ability unlocked`
+          : `\u26D3 ${combo.name}`;
+        view.comboBadge.style.display = '';
+      } else {
+        view.comboBadge.style.display = 'none';
       }
 
       view.detail.replaceChildren();

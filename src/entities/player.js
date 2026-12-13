@@ -229,11 +229,27 @@ export function createPlayer(index, spawn, input) {
   const lastElement = { left: '', right: '' };
   // The puddle effect each held potion will throw (shown in the flask).
   const potionKinds = { left: null, right: null };
+  const chainFx = { left: null, right: null };
   for (const side of ['left', 'right']) {
     const pivot = new THREE.Group();
     pivot.rotation.x = -(ARM.shoulderX + ARM.elbowX);
     rig.hands[side].add(pivot);
     weaponPivots[side] = pivot;
+
+    // A little chain effect shown when the wand + potion combo is held.
+    const chain = new THREE.Group();
+    chain.visible = false;
+    for (let i = 0; i < 3; i += 1) {
+      const link = new THREE.Mesh(
+        new THREE.TorusGeometry(0.045, 0.012, 5, 10),
+        new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.8, roughness: 0.35 })
+      );
+      link.position.z = -0.06 - i * 0.06;
+      link.rotation.y = i % 2 ? Math.PI / 2 : 0;
+      chain.add(link);
+    }
+    pivot.add(chain);
+    chainFx[side] = chain;
   }
 
   // ---- Attacks ---------------------------------------------
@@ -787,6 +803,14 @@ export function createPlayer(index, spawn, input) {
           ammo.timer = 0;
           ammo.value += 1;
         }
+      }
+
+      // Chain effect while the wand + potion combo is held.
+      const chained = (weaponIds.left === 'potion' && weaponIds.right === 'wand')
+        || (weaponIds.left === 'wand' && weaponIds.right === 'potion');
+      if (chainFx[hand]) {
+        chainFx[hand].visible = chained;
+        if (chained) chainFx[hand].rotation.z += dt * 2;
       }
 
       // The hand looks empty while its weapon is flying or lying on the floor.

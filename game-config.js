@@ -979,7 +979,7 @@ const GAME_CONFIG = {
       },
       ability: {
         name: "Drink", cooldown: 8,
-        desc: "Tap: throw a potion - it leaves a puddle of poison, stun or frost (5 s, 5 damage; a stun lasts 2.5 s). 6 s reload. Hold: drink a random buff (speed +5%, attack speed +2.5% or damage +3%) and hurl the empty bottle (1 damage + 0.5 s stun). Works during reload."
+        desc: "Tap: throw a potion - it leaves a puddle of poison, stun or frost (5 s, 5 damage; a stun lasts 2.5 s). 6 s reload. Hold: drink a random buff (speed +5%, attack speed +2.5% or damage +3%) and hurl the empty bottle (1 damage + 0.5 s stun). Works during reload. Broom flight unlocked if paired with Wand."
       }
     },
 
