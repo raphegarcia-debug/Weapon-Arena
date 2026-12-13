@@ -894,48 +894,63 @@ function update(dt, time) {
       players[0].root.position.z = cut.pullFrom.z + (cut.pullTarget.z - cut.pullFrom.z) * eased;
     }
 
-    if (!cut.done && cut.time <= cut.duration / 2) {
-      cut.done = true;
+    // The Reaper's stomp (Scythe slam, purple domain, bubble).
+    const reaperStomp = () => {
       const bossPos = bossPlayer.root.position;
       spawnCrack(bossPos.x, bossPos.z);
 
+      // The Scythe is stomped onto the ground: the arm slams down.
+      const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
+      if (rig) {
+        rig.shoulders.right.rotation.set(0.7, 0, 0.15);
+        rig.elbows.right.rotation.x = -0.15;
+        rig.shoulders.left.rotation.set(0.5, 0, -0.3);
+      }
+      // A purple domain expands from the stomp.
+      if (cut.fx) {
+        const domain = new THREE.Mesh(
+          new THREE.RingGeometry(0.8, 1.15, 32),
+          new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+        );
+        domain.rotation.x = -Math.PI / 2;
+        domain.position.set(bossPos.x, 0.04, bossPos.z);
+        domain.userData.age = 0;
+        scene.add(domain);
+        cut.fx.domain = domain;
+      }
+
+      // 5 damage + a slight push, then the bubble rises around his domain.
+      players[0].takeDamage(5, 'direct');
+      players[0].applyKnockback(bossPos, GAME_CONFIG.effects.knockback.light);
+      match.bossFrenzyBubble = true;
+      players[1].addBonusHealth(3);
+      players[1].startSoulAura({ forever: true });
+    };
+
+    if (!cut.done && cut.time <= cut.duration / 2) {
+      cut.done = true;
       if (cut.bossId === 'bob') {
         // He stomps: 9 damage, launched until a wall, then stunned 2.5 s.
+        const bossPos = bossPlayer.root.position;
+        spawnCrack(bossPos.x, bossPos.z);
         players[0].takeDamage(9, 'direct');
         players[0].applyKnockback(bossPos, 40, { wallStun: 2.5 });
       } else if (cut.bossId === 'soulRipper') {
-        // The second chain has the Scythe back by now: it snaps into his hands.
         if (cut.held) {
+          // Grab the Scythe first: the second chain brings it home. The stomp
+          // comes right after.
           if (cut.scythePickup) pickups.removeWhere((item) => item === cut.scythePickup);
           for (const side of ['left', 'right']) bossPlayer.clearBuff(`disarm:${side}`);
+        } else {
+          reaperStomp();
         }
-        // The Scythe is stomped onto the ground: the arm slams down.
-        const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
-        if (rig) {
-          rig.shoulders.right.rotation.set(0.7, 0, 0.15);
-          rig.elbows.right.rotation.x = -0.15;
-          rig.shoulders.left.rotation.set(0.5, 0, -0.3);
-        }
-        // A purple domain expands from the stomp.
-        if (cut.fx) {
-          const domain = new THREE.Mesh(
-            new THREE.RingGeometry(0.8, 1.15, 32),
-            new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
-          );
-          domain.rotation.x = -Math.PI / 2;
-          domain.position.set(bossPos.x, 0.04, bossPos.z);
-          domain.userData.age = 0;
-          scene.add(domain);
-          cut.fx.domain = domain;
-        }
-
-        // 5 damage + a slight push, then the bubble rises around his domain.
-        players[0].takeDamage(5, 'direct');
-        players[0].applyKnockback(bossPos, GAME_CONFIG.effects.knockback.light);
-        match.bossFrenzyBubble = true;
-        players[1].addBonusHealth(3);
-        players[1].startSoulAura({ forever: true });
       }
+    }
+
+    // Fetched Scythe: now he does the stomp.
+    if (cut.held && cut.done && !cut.stomped && cut.time <= cut.duration * 0.25) {
+      cut.stomped = true;
+      reaperStomp();
     }
 
     if (cut.time === 0) {
