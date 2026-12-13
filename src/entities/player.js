@@ -957,6 +957,12 @@ export function createPlayer(index, spawn, input) {
     const dz = opponent.root.position.z - root.position.z;
     root.rotation.y = Math.atan2(dx, dz);
 
+    // While flying on the broom, face where you are going instead.
+    if (broom.timeLeft > 0) {
+      const flightAxis = input.getAxis(controls);
+      if (flightAxis.x !== 0 || flightAxis.z !== 0) root.rotation.y = Math.atan2(flightAxis.x, flightAxis.z);
+    }
+
     // --- Fast dash (the sword's ability) ---------------------
     if (dash.timeLeft > 0) {
       // Steerable dashes (the shield bash) follow the movement keys.

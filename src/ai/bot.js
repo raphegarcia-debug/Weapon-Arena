@@ -37,6 +37,9 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
   let steerFlip = 1;
   let stuckChecks = 0;
   let lastCheck = { x: 0, z: 0 };
+  // Sometimes back off instead of always pressing in.
+  let retreating = false;
+  let retreatTimer = 1 + Math.random() * 2;
   // When the bot first saw an event (it reacts after reactionTime seconds).
   const perceived = new Map();
 
@@ -83,6 +86,13 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     if (stuckChecks % 12 === 0) {
       if (Math.hypot(self.root.position.x - lastCheck.x, self.root.position.z - lastCheck.z) < 0.5) steerFlip *= -1;
       lastCheck = { x: self.root.position.x, z: self.root.position.z };
+    }
+
+    // Back off now and then.
+    retreatTimer -= tuning.thinkInterval;
+    if (retreatTimer <= 0) {
+      retreating = !retreating;
+      retreatTimer = retreating ? 0.4 + Math.random() * 0.6 : 1.5 + Math.random() * 2;
     }
 
     if (self.isKo() || opponent.isKo()) {
@@ -273,7 +283,9 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       strafeDir *= -1;
     }
     let move;
-    if (wandering) {
+    // Sometimes back off instead of pressing in.
+    if (!wandering && retreating && distance < maxRange * 2.2) move = { x: -dir.x, z: -dir.z };
+    else if (wandering) {
       // Ignore the player: stroll to a random spot for a bit.
       wanderTimer -= dt;
       let wx = wanderTarget ? wanderTarget.x - self.root.position.x : 0;
@@ -375,22 +387,17 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       }
     }
 
-    // Never press into a wall: slide along it instead. This is what made
-    // ranged bots "stick" - backing away from a close opponent pinned them
-    // to the wall with no way out. In a corner, head toward the arena middle.
-    const margin = 1.2;
-    const atWest = self.root.position.x < -bounds.halfWidth + margin;
-    const atEast = self.root.position.x > bounds.halfWidth - margin;
-    const atNorth = self.root.position.z < -bounds.halfDepth + margin;
-    const atSouth = self.root.position.z > bounds.halfDepth - margin;
-
-    if ((atWest && move.x < 0) || (atEast && move.x > 0)) {
-      move.x = 0;
-      if (Math.abs(move.z) < 0.15) move.z = self.root.position.z > 0 ? -1 : 1; // out of the corner
-    }
-    if ((atNorth && move.z < 0) || (atSouth && move.z > 0)) {
-      move.z = 0;
-      if (Math.abs(move.x) < 0.15) move.x = self.root.position.x > 0 ? -1 : 1;
+    // Stay in the open: near a wall, steer back toward the middle with
+    // enough force to undo a retreat or a chase into it.
+    const margin = 2;
+    if (self.root.position.x > bounds.halfWidth - margin) move.x -= 1.5;
+    if (self.root.position.x < -bounds.halfWidth + margin) move.x += 1.5;
+    if (self.root.position.z > bounds.halfDepth - margin) move.z -= 1.5;
+    if (self.root.position.z < -bounds.halfDepth + margin) move.z += 1.5;
+    const length = Math.hypot(move.x, move.z);
+    if (length > 1) {
+      move.x /= length;
+      move.z /= length;
     }
     virtual.setMove(move);
 
