@@ -204,9 +204,6 @@ const match = {
 // Corpses waiting for the next round.
 const pendingCorpses = [];
 
-// Consecutive-hit counter per attacker (shown as "x2" on damage numbers).
-const hitCombos = players.map(() => ({ count: 0, timer: 0 }));
-
 const hud = createHud(camera, {
   onRematch: () => restartMatch(),
   onChangeWeapons: () => openWeaponSelect(),
@@ -617,10 +614,6 @@ function resetRound(bannerText) {
   match.koTimer = 0;
   match.slowMo = 0;
   match.winner = null;
-  for (const combo of hitCombos) {
-    combo.count = 0;
-    combo.timer = 0;
-  }
 
   // Both fighters march in through the gates on the east and west walls.
   const gateX = arena.bounds.halfWidth - 0.35;
@@ -743,16 +736,15 @@ function processInput() {
 // Damage numbers are the first consumer of hit events. Each direct hit also
 // bumps the attacker's consecutive-hit counter.
 function onDamage(attacker, { target, amount, position, type = 'regular' }) {
-  const combo = hitCombos[attacker.index];
-  combo.count += 1;
-  combo.timer = GAME_CONFIG.global.hitComboWindow;
+  // The regular combo counter lives on the player (it also drives the fists).
+  const comboCount = attacker.registerComboHit ? attacker.registerComboHit() : 0;
   arena.cheer(0.5);
   audio.hit();
   if (target) {
     const status = target.getStatusList().find((entry) => ['bleed', 'poison', 'burn', 'frost', 'freezing', 'frozen'].includes(entry.type));
     if (status) audio.status(status.type);
   }
-  if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, combo.count);
+  if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, comboCount);
 }
 
 // ------------------------------------------------------------
@@ -935,6 +927,14 @@ function update(dt, time) {
       players[1].setDamageResistance(phase.id >= 3 ? 0 : (boss.damageResistance || 0));
       // In Frenzy it stops retreating.
       if (bot) bot.setNoRetreat(phase.id >= 3);
+
+      // Bob: Hunting makes him 25% faster with 10% more reach; Frenzy gives
+      // him Battle Fury as a passive.
+      if (boss.id === 'bob') {
+        players[1].rangeMultiplier = phase.id >= 2 ? 1.1 : 1;
+        if (phase.id >= 2) players[1].speedMultiplier *= 1.25;
+        if (phase.id >= 3) players[1].setBuff('fistFury', 9999);
+      }
     }
 
     // Combo cooldowns, ready glow and Brick Bake checks.
@@ -991,13 +991,6 @@ function update(dt, time) {
       }
     }
 
-  }
-
-  // Consecutive-hit counters expire after their window.
-  for (const combo of hitCombos) {
-    if (combo.count === 0) continue;
-    combo.timer = Math.max(0, combo.timer - dt);
-    if (combo.timer === 0) combo.count = 0;
   }
 
   // Round end conditions.

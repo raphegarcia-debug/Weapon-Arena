@@ -1995,19 +1995,16 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
     damage -= bleedPortionDamage;
   }
 
-  // Fists & Kicks: each chained hit hits harder; the 10th is a finisher.
+  // Fists & Kicks: the regular combo counter drives the damage growth.
   if (meta.fistCombo) {
     const combo = CFG.fistsAndKicks.combo;
-    const state = getFistCombo(attacker);
-    const now = performance.now();
-    if (now - state.last > combo.window * 1000) state.count = 0;
-    state.last = now;
-    state.count += 1;
-    const rate = state.count >= combo.atMax ? combo.maxBonus : combo.perHit;
-    damage *= 1 + (state.count - 1) * rate;
-    if (state.count >= combo.atMax) {
-      state.count = 0;
-      state.finisher = true;
+    const count = attacker.getComboCount ? attacker.getComboCount() : 0;
+    const rate = count >= combo.atMax - 1 ? combo.maxBonus : combo.perHit;
+    damage *= 1 + count * rate;
+    if (count + 1 >= combo.atMax) {
+      // The 10th hit launches them, and the counter starts over.
+      getFistCombo(attacker).finisher = true;
+      if (attacker.resetCombo) attacker.resetCombo();
       target.applyKnockback(attacker.root.position, EFFECTS.knockback[combo.finisher.knockback]);
       target.applyControl('stunned', combo.finisher.stun);
     }

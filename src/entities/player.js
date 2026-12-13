@@ -92,6 +92,11 @@ export function createPlayer(index, spawn, input) {
   const iceMomentum = new THREE.Vector3();
   // Short-lived feedback message ("Blow Dart reloading").
   const notice = { text: '', timer: 0 };
+  // The regular consecutive-hit combo counter (shown on damage numbers).
+  // It also drives the Fists & Kicks damage growth.
+  const combo = { count: 0, timer: 0 };
+  // Reach multiplier (Bob's Hunting phase extends his range).
+  let rangeMultiplier = 1;
 
   // Status effects and the push from knockback.
   let effects = createEffectState();
@@ -821,6 +826,8 @@ export function createPlayer(index, spawn, input) {
     hitFlash = 0;
     walkAmount = 0;
     speedMultiplier = 1;
+    rangeMultiplier = 1;
+    resetCombo();
     damageMultiplier = 1;
     windUpMultiplier = 1;
     cooldownMultiplier = 1;
@@ -1312,6 +1319,12 @@ export function createPlayer(index, spawn, input) {
       figure.position.y += Math.sin(Math.PI * t) * 0.35; // hop up and back down
     }
 
+    // The combo counter resets after a short pause.
+    if (combo.count > 0) {
+      combo.timer = Math.max(0, combo.timer - dt);
+      if (combo.timer === 0) combo.count = 0;
+    }
+
     // Broom flight: hover, then land and shrink the broom.
     const broomCfg = GAME_CONFIG.weapons.wand.broom;
     broomCooldown = Math.max(0, broomCooldown - dt);
@@ -1354,6 +1367,18 @@ export function createPlayer(index, spawn, input) {
     }
 
     return effectResult.popups;
+  }
+
+  // ---- Regular combo counter ------------------------------
+  function registerComboHit() {
+    combo.count += 1;
+    combo.timer = GAME_CONFIG.global.hitComboWindow;
+    return combo.count;
+  }
+
+  function resetCombo() {
+    combo.count = 0;
+    combo.timer = 0;
   }
 
   // Something disturbed you (a flinch from Fists & Kicks): drop whatever
@@ -1896,6 +1921,11 @@ export function createPlayer(index, spawn, input) {
     setLook,
     getLook: () => ({ ...look }),
     getRig: () => rig,
+    registerComboHit,
+    resetCombo,
+    getComboCount: () => combo.count,
+    get rangeMultiplier() { return rangeMultiplier; },
+    set rangeMultiplier(value) { rangeMultiplier = value; },
     getWeaponModel: (hand) => weaponModels[hand],
     getWeaponName: (hand) => weaponNames[hand],
     getHandWeaponId: (hand) => weaponIds[hand],

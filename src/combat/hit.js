@@ -17,8 +17,10 @@ export function meleeHitCheck(attacker, target, stats, ignoreArc = false) {
   const dz = target.root.position.z - attacker.root.position.z;
   const distance = Math.hypot(dx, dz);
 
-  // Reach is measured from capsule centre to capsule centre.
-  if (distance > stats.range + GLOBAL.playerRadius) return false;
+  // Reach is measured from capsule centre to capsule centre. Some fighters
+  // (Bob in his Hunting phase) extend their reach.
+  const reach = stats.range * ((attacker && attacker.rangeMultiplier) || 1) + GLOBAL.playerRadius;
+  if (distance > reach) return false;
   if (ignoreArc) return true;
 
   // The target must be inside the forward arc (players are locked on, but
