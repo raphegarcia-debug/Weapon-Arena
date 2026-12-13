@@ -50,23 +50,42 @@ document.body.appendChild(pickupHint);
 
 function updatePickupHint() {
   let target = null;
-  let label = '';
+  let name = '';
+  let description = '';
   const reward = pickups.list.find((pickup) => pickup.data && pickup.data.requireKey);
   if (reward) {
-    const name = GAME_CONFIG.weapons[reward.data.weaponId] ? GAME_CONFIG.weapons[reward.data.weaponId].name : 'Weapon';
+    const stats = GAME_CONFIG.weapons[reward.data.weaponId];
     target = { x: reward.x, z: reward.z };
-    label = `${name} \u00B7 press G`;
+    name = stats ? stats.name : 'Weapon';
+    description = stats && stats.ability && stats.ability.desc
+      ? stats.ability.desc
+      : stats ? `A ${stats.category} weapon.` : '';
   } else if (match.bossSpirit && match.bossSpirit.waiting) {
     target = { x: match.bossSpirit.mesh.position.x, z: match.bossSpirit.mesh.position.z };
-    label = 'Combat Spirit \u00B7 press G';
+    name = 'Combat Spirit';
+    description = 'Possess Bob\'s fighting spirit to master Fists & Kicks.';
   }
-  if (!target) {
+
+  // Only show it when you are close enough to take it.
+  const claimant = players[0];
+  const near = target && Math.hypot(
+    target.x - claimant.root.position.x,
+    target.z - claimant.root.position.z
+  ) <= GAME_CONFIG.global.pickupRadius + 0.5;
+  if (!near) {
     pickupHint.style.display = 'none';
     return;
   }
+
   // Project the world spot onto the screen (above the weapon).
   const projected = new THREE.Vector3(target.x, 2.0, target.z).project(camera);
-  pickupHint.textContent = label;
+  const title = document.createElement('div');
+  title.className = 'hint-title';
+  title.textContent = `${name} \u00B7 press G`;
+  const desc = document.createElement('div');
+  desc.className = 'hint-desc';
+  desc.textContent = description;
+  pickupHint.replaceChildren(title, desc);
   pickupHint.style.left = `${(projected.x * 0.5 + 0.5) * window.innerWidth}px`;
   pickupHint.style.top = `${(-projected.y * 0.5 + 0.5) * window.innerHeight}px`;
   pickupHint.style.display = '';
