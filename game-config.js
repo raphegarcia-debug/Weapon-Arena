@@ -990,7 +990,7 @@ const GAME_CONFIG = {
       name: "Fists & Kicks", hands: 2, category: "melee", bossWeapon: true,
       damage: 2.5, attackInterval: 0.5, range: 1.4, windUp: 0.25,
       // Every hit briefly stops the opponent and interrupts what they do.
-      onHit: { flinch: 0.3 },                  // every hit freezes the opponent 0.3 s
+      onHit: { flinch: 0.5 },                  // every hit freezes the opponent 0.5 s
       // Chaining hits builds power; a 0.5 s pause resets it.
       combo: {
         window: 0.5, perHit: 0.1, atMax: 10, maxBonus: 0.18,

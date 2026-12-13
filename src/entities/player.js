@@ -460,6 +460,14 @@ export function createPlayer(index, spawn, input) {
     const shoulder = rig.shoulders[hand];
     const elbow = rig.elbows[hand];
 
+    // Calling the storm: the wand points at the sky (this is a 1H weapon, so
+    // it must come before the 2H branch).
+    if (stormBoltTime > 0 && weaponIds[hand] === 'wand') {
+      shoulder.rotation.set(-2.9, 0, sign * 0.1);
+      elbow.rotation.x = -0.1;
+      return;
+    }
+
     // A 2H weapon is gripped with BOTH hands: the support arm mirrors the
     // gripping arm and reaches inward, like a person holding a big weapon.
     const mainHand = hand === 'left' ? 'right' : 'left';
@@ -496,8 +504,8 @@ export function createPlayer(index, spawn, input) {
 
       // Calling the storm: the wand points at the sky.
       if (stormBoltTime > 0 && mainWeaponId === 'wand') {
-        shoulder.rotation.set(-2.6, 0, sign * 0.15);
-        elbow.rotation.x = -0.2;
+        shoulder.rotation.set(-2.9, 0, sign * 0.1);
+        elbow.rotation.x = -0.1;
         return;
       }
 
