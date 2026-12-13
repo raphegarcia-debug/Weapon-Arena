@@ -719,6 +719,7 @@ function handleBossDeath(bossPlayer) {
     spirit.position.set(pos.x, 1.2, pos.z);
     scene.add(spirit);
     match.bossSpirit = {
+      waiting: true, // it hovers until possessed with G
       mesh: spirit,
       from: new THREE.Color(bossPlayer.getLook().weaponColor),
       to: new THREE.Color(players[0].getLook().weaponColor),
@@ -746,6 +747,14 @@ function finishRound() {
       const rewardWeapons = [beaten.loadout && beaten.loadout.left, beaten.loadout && beaten.loadout.right].filter(Boolean);
       for (const id of rewardWeapons) saveSaved(`${id}Unlocked`, true);
     }
+    // Victory with spoils: you first claim the boss's item (or possess Bob's
+    // spirit) with G - the victory menu appears after that.
+    const hasSpoils = match.winner === 0 && (match.bossSpirit || pickups.list.some((pickup) => pickup.data && pickup.data.requireKey));
+    if (hasSpoils) {
+      match.state = 'loot';
+      hud.showBanner('CLAIM YOUR PRIZE', 1.5);
+      return;
+    }
     match.state = 'results';
     const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
@@ -765,6 +774,13 @@ function finishRound() {
   }
 }
 
+// Show the boss victory menu (after the spoils are claimed).
+function showBossResults() {
+  const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
+  match.state = 'results';
+  hud.showResults(0, bossHud.victoryText || 'VICTORY');
+}
+
 // ------------------------------------------------------------
 // Input -> weapons
 // ------------------------------------------------------------
@@ -772,11 +788,19 @@ function processInput() {
   const events = input.consumeEvents();
   if (events.length) audio.unlock(); // browsers need a user gesture first
 
-  if (match.state !== 'fight') return;
+  // In the loot phase after a boss KO you can still move and claim the prize.
+  if (match.state !== 'fight' && match.state !== 'loot') return;
   for (const event of events) {
     // Claiming a boss drop with the attack key (G) instead of walking over it.
     if (event.player === 0 && (event.type === 'tap' || event.type === 'press')) {
       const claimant = players[0];
+      // Bob's combat spirit is possessed with G too.
+      if (match.bossSpirit && match.bossSpirit.waiting
+        && Math.hypot(match.bossSpirit.mesh.position.x - claimant.root.position.x, match.bossSpirit.mesh.position.z - claimant.root.position.z) <= GAME_CONFIG.global.pickupRadius) {
+        match.bossSpirit.waiting = false; // it flies into you now
+        audio.ability();
+        continue;
+      }
       const reward = pickups.list.find((pickup) => pickup.data && pickup.data.requireKey
         && Math.hypot(pickup.x - claimant.root.position.x, pickup.z - claimant.root.position.z) <= GAME_CONFIG.global.pickupRadius);
       if (reward) {
@@ -785,6 +809,8 @@ function processInput() {
         claimant.setNotice(`Picked up ${rewardName}`);
         audio.ability();
         pickups.removeWhere((item) => item === reward);
+        // The victory menu follows the claim.
+        if (match.state === 'loot') showBossResults();
         continue;
       }
     }
@@ -1340,10 +1366,30 @@ function update(dt, time) {
 
   }
 
+  // Near a boss drop: name it and show the key guide.
+  if (match.state === 'loot' || match.state === 'fight') {
+    const claimant = players[0];
+    const nearReward = pickups.list.find((pickup) => pickup.data && pickup.data.requireKey
+      && Math.hypot(pickup.x - claimant.root.position.x, pickup.z - claimant.root.position.z) <= GAME_CONFIG.global.pickupRadius + 1);
+    const nearSpirit = match.bossSpirit && match.bossSpirit.waiting
+      && Math.hypot(match.bossSpirit.mesh.position.x - claimant.root.position.x, match.bossSpirit.mesh.position.z - claimant.root.position.z) <= GAME_CONFIG.global.pickupRadius + 1;
+    if (nearReward) {
+      const rewardName = GAME_CONFIG.weapons[nearReward.data.weaponId] ? GAME_CONFIG.weapons[nearReward.data.weaponId].name : 'Weapon';
+      claimant.setNotice(`${rewardName} - press G to pick up`);
+    } else if (nearSpirit) {
+      claimant.setNotice('Combat Spirit - press G to possess');
+    }
+  }
+
   // Bob's combat spirit flies to the player, blending into their outline
   // color, and is possessed on arrival.
   if (match.bossSpirit) {
     const spiritState = match.bossSpirit;
+    if (spiritState.waiting) {
+      // Hovering over the corpse until you possess it (G).
+      spiritState.mesh.position.y = 1.2 + Math.sin(time * 3) * 0.12;
+      spiritState.mesh.rotation.y += dt * 2;
+    } else {
     spiritState.t = Math.min(1, spiritState.t + dt / 1.0);
     const target = players[0].root.position;
     spiritState.mesh.position.x += (target.x - spiritState.mesh.position.x) * Math.min(1, dt * 6);
@@ -1356,6 +1402,8 @@ function update(dt, time) {
       saveSaved(`${spiritState.weapon}Unlocked`, true);
       match.bossSpirit = null;
       audio.victory(); // the spirit is possessed
+      showBossResults();
+    }
     }
   }
 
