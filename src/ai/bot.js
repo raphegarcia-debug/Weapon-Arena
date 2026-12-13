@@ -30,8 +30,9 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
   let wanderTimer = 0;
   // Some fighters (the boss) open the round by attacking, not by circling.
   let opening = tuning.openingRush === true;
-  // In its last phase the boss stops backing off.
+  // In its last phase the boss stops backing off and can't use its hold.
   let noRetreat = false;
+  let noHold = false;
   // If the bot barely moves while trying to, it flips the way it goes
   // around obstacles.
   let steerFlip = 1;
@@ -246,7 +247,8 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
         const roll = Math.random();
         const abilityChance = tuning.abilityUseChance * 0.4;
         if (abilitiesReady && roll < abilityChance / 2) {
-          virtual.hold(hand, holdTimeFor(weaponId)); // aura / charge
+          if (noHold) virtual.tap(hand); // holds are off in Frenzy
+          else virtual.hold(hand, holdTimeFor(weaponId)); // aura / charge
         } else if (abilitiesReady && roll < abilityChance) {
           virtual.doubleTap(hand); // throw / alt move
         } else {
@@ -419,5 +421,5 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
     virtual.releaseAll();
   }
 
-  return { update, stop, setNoRetreat: (value) => { noRetreat = Boolean(value); }, difficulty, tuning };
+  return { update, stop, setNoRetreat: (value) => { noRetreat = Boolean(value); }, setNoHold: (value) => { noHold = Boolean(value); }, difficulty, tuning };
 }

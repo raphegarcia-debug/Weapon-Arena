@@ -1205,7 +1205,7 @@ const GAME_CONFIG = {
       ai: {
         reactionTime: 0.16, thinkInterval: 0.1, aimError: 1, aggression: 0.95, abilityUseChance: 0.8,
         defendSkill: 0.3, strafeSkill: 0.6, kiteSkill: 0.2, hazardAwareness: 0.95, mistakeChance: 0.03,
-        dodgeSkill: 0.5, alwaysAggressive: true, useAllGestures: true
+        dodgeSkill: 0.5, alwaysAggressive: true, useAllGestures: true, comboSpeed: 2.2   // swings fast enough to combo inside the 0.5 s flinch
       },
       resistances: { hardControlDuration: 0.75, stunProtection: 3, immuneTo: [], knockbackMultiplier: 0.8, frostSlow: 0.2 },
       abilities: [],

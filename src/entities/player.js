@@ -69,6 +69,8 @@ export function createPlayer(index, spawn, input) {
   const immuneStates = new Set();
   // Per-effect resistance (0.25 = 25% shorter), e.g. the Witch vs shock/frost/poison.
   let statusResistance = {};
+  // How fast attacks recover (Bob's combo speed).
+  let attackSpeedMultiplier = 1;
   // Boss-phase modifiers: outgoing damage, wind-up length, cooldowns.
   let damageMultiplier = 1;
   let windUpMultiplier = 1;
@@ -329,7 +331,7 @@ export function createPlayer(index, spawn, input) {
     // A drunk potion can speed attacks up.
     const potionAttack = (buffs.get('potion:attackSpeed') || 0) > 0 ? potionOption('attackSpeed') : null;
     const potionAttackScale = potionAttack ? 1 - potionAttack.attackSpeedBonus : 1;
-    const interval = (options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale;
+    const interval = ((options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale) / attackSpeedMultiplier;
     // Battle Fury quickens the wind-up as well.
     const furyWind = (buffs.get('fistFury') || 0) > 0 ? 1 - GAME_CONFIG.weapons.fistsAndKicks.fury.windUpBonus : 1;
     attacks[hand] = {
@@ -827,6 +829,7 @@ export function createPlayer(index, spawn, input) {
     walkAmount = 0;
     speedMultiplier = 1;
     rangeMultiplier = 1;
+    attackSpeedMultiplier = 1;
     resetCombo();
     damageMultiplier = 1;
     windUpMultiplier = 1;
@@ -1642,6 +1645,10 @@ export function createPlayer(index, spawn, input) {
     damageResistance = value;
   }
 
+  function setAttackSpeedMultiplier(value) {
+    attackSpeedMultiplier = value || 1;
+  }
+
   // Dodge tuning (the boss and the player differ in a boss fight).
   function setDodgeCooldownTime(value) {
     dodgeCooldownTime = value;
@@ -1970,6 +1977,7 @@ export function createPlayer(index, spawn, input) {
     isKnockedBack,
     setMaxHealth,
     setDamageResistance,
+    setAttackSpeedMultiplier,
     setDodgeCooldownTime,
     setPuddleColor,
     applyResistances,

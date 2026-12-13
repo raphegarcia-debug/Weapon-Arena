@@ -199,6 +199,8 @@ const match = {
   // Boss fight state.
   bossPhase: 1,
   bossRoar: 0,
+  bossFrenzyBubble: false,
+  witchStorm: null,
 };
 
 // Corpses waiting for the next round.
@@ -925,8 +927,44 @@ function update(dt, time) {
       players[1].cooldownMultiplier = phase.cooldownMultiplier || 1;
       // In Frenzy it drops its guard: no damage resistance.
       players[1].setDamageResistance(phase.id >= 3 ? 0 : (boss.damageResistance || 0));
-      // In Frenzy it stops retreating.
+      // In Frenzy it stops retreating and can't use its hold ability.
       if (bot) bot.setNoRetreat(phase.id >= 3);
+      if (bot) bot.setNoHold(phase.id >= 3);
+
+      // The Soul Reaper's Frenzy: it pops its barrier with 3 bonus health.
+      if (boss.id === 'soulRipper' && phase.id >= 3 && !match.bossFrenzyBubble) {
+        match.bossFrenzyBubble = true;
+        players[1].addBonusHealth(3);
+        players[1].startSoulAura();
+      }
+
+      // The Witch's Frenzy: after a 1 s charge, a permanent storm of random
+      // bolts (none aimed at you) until the round ends.
+      if (boss.id === 'witch' && phase.id >= 3) {
+        if (!match.witchStorm) match.witchStorm = { charge: 1, timer: 0 };
+        if (match.witchStorm.charge > 0) {
+          match.witchStorm.charge -= dt;
+        } else {
+          match.witchStorm.timer -= dt;
+          if (match.witchStorm.timer <= 0) {
+            match.witchStorm.timer = 1;
+            const storm = GAME_CONFIG.weapons.wand.storm;
+            for (let i = 0; i < 10; i += 1) {
+              const x = (Math.random() * 2 - 1) * (arena.bounds.halfWidth - 1);
+              const z = (Math.random() * 2 - 1) * (arena.bounds.halfDepth - 1);
+              zones.spawn('lightning', x, z, storm.areaRadius, storm.warnTime + storm.areaDuration, {
+                warnTime: storm.warnTime,
+                damage: storm.damage,
+                shockDps: storm.shock.damagePerSecond, shockDuration: storm.shock.duration,
+                frostDps: storm.frost.damagePerSecond, frostDuration: storm.frost.duration,
+              });
+            }
+          }
+        }
+      }
+
+      // Bob swings fast enough to combo inside the flinch.
+      if (boss.ai && boss.ai.comboSpeed) players[1].setAttackSpeedMultiplier(boss.ai.comboSpeed);
 
       // Bob: Hunting makes him 25% faster with 10% more reach; Frenzy gives
       // him Battle Fury as a passive.
