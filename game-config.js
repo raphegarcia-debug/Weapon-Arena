@@ -989,7 +989,11 @@ const GAME_CONFIG = {
       boltSpeed: 26,
       // Broom flight: the Witch uses it in phases 2-3; a player needs the
       // wand + potion combo (double-tap the potion). Melee misses while flying.
-      broom: { duration: 1.5, speedBonus: 0.07, cooldown: 3, landingTime: 0.3 },
+      broom: {
+        duration: 3, speedBonus: 0.1, cooldown: 6, landingTime: 0.3,
+        // The broom sprays a random hex in a cone in front of it.
+        cone: { range: 3.5, angle: 60, interval: 0.4, effectDuration: 1, damage: 0.5, kinds: ["shock", "frost", "poison"] }
+      },
       shock: { name: "Shock Bolt", cooldown: 6.5, damagePerSecond: 1.5, duration: 5 },
       freezeSpell: { name: "Hard Ice", cooldown: 8, freezeDuration: 2, frostDuration: 5, damagePerSecond: 1.1 },
       storm: {

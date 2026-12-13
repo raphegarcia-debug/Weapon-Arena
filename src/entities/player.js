@@ -157,6 +157,17 @@ export function createPlayer(index, spawn, input) {
     root.add(broomMesh);
   }
 
+  // The magic cone the broom sprays while flying.
+  const broomCone = new THREE.Mesh(
+    new THREE.ConeGeometry(1.2, 3, 16, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })
+  );
+  broomCone.rotation.x = -Math.PI / 2;
+  broomCone.position.set(0, 0.9, 1.8);
+  broomCone.visible = false;
+  root.add(broomCone);
+  let broomConeTimer = 0;
+
   // Colored puddle shown during a Scythe dodge.
   const puddleMesh = new THREE.Mesh(
     new THREE.CircleGeometry(1, 24),
@@ -447,10 +458,10 @@ export function createPlayer(index, spawn, input) {
       return;
     }
 
-    // Flying on the broom: arms out for balance.
+    // Sitting on the broom: both hands hold the handle in front.
     if (broom.timeLeft > 0) {
-      shoulder.rotation.set(-1.2, 0, sign * 1.1);
-      elbow.rotation.x = -0.3;
+      shoulder.rotation.set(-1.1, 0, sign * 0.25);
+      elbow.rotation.x = -0.9;
       return;
     }
 
@@ -575,6 +586,29 @@ export function createPlayer(index, spawn, input) {
 
   function isFlying() {
     return broom.timeLeft > 0;
+  }
+
+  // The broom's cone hex: a random shock, frost or poison.
+  function fireBroomMagic(opponent, cone) {
+    if (!opponent) return;
+    const kind = cone.kinds[Math.floor(Math.random() * cone.kinds.length)];
+    broomCone.material.color.set(kind === 'shock' ? 0xffe066 : kind === 'frost' ? 0x7fd8f0 : 0x7fd35f);
+
+    // Inside the cone in front of the fighter?
+    const dx = opponent.root.position.x - root.position.x;
+    const dz = opponent.root.position.z - root.position.z;
+    const distance = Math.hypot(dx, dz);
+    let angle = Math.atan2(dx, dz) - root.rotation.y;
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    if (distance > cone.range || Math.abs(angle) > (cone.angle * Math.PI) / 360) return;
+
+    opponent.takeDamage(cone.damage, 'dot');
+    if (kind === 'shock') opponent.applyEffect('shock', { duration: cone.effectDuration, damagePerSecond: cone.damage });
+    else if (kind === 'frost') {
+      opponent.applyEffect('frost', { duration: cone.effectDuration });
+      opponent.applyEffect('frostbite', { duration: cone.effectDuration, damagePerSecond: cone.damage });
+    } else opponent.applyEffect('poison', { stacks: 1, duration: cone.effectDuration });
   }
 
   // A drunk potion's option (speed, attack speed or damage).
@@ -1171,7 +1205,24 @@ export function createPlayer(index, spawn, input) {
       broomMesh.scale.setScalar(1);
       broomMesh.rotation.y += dt * 0.5;
       figure.position.y = 0.5 + Math.sin(walkPhase * 4) * 0.05;
+
+      // Sitting on the broom: legs bent forward over the handle.
+      rig.legs.left.rotation.x = -1.3;
+      rig.legs.right.rotation.x = -1.3;
+      rig.knees.left.rotation.x = 1.4;
+      rig.knees.right.rotation.x = 1.4;
+
+      // It sprays a random hex in a cone every so often.
+      broomCone.visible = true;
+      broomCone.material.opacity = 0.08 + Math.abs(Math.sin(broom.timeLeft * 8)) * 0.08;
+      broomConeTimer -= dt;
+      if (broomConeTimer <= 0) {
+        broomConeTimer = broomCfg.cone.interval;
+        fireBroomMagic(opponent, broomCfg.cone);
+      }
+
       if (broom.timeLeft === 0) {
+        broomCone.visible = false;
         // Touch down: the wand shrinks the broom away.
         broom.landing = broomCfg.landingTime;
         broomCooldown = broomCfg.cooldown;
