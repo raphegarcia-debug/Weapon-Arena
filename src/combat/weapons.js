@@ -458,7 +458,9 @@ function spawnThrow(ctx, options = {}) {
       const damage = ((Number.isFinite(base) ? base : 0) * power + (projectile && projectile.flatBonus ? projectile.flatBonus : 0) + comboBonus)
         * (ctx.player.damageMultiplier || 1);
       target.takeDamage(damage, 'direct', { attackInterval: stats.attackInterval });
-      applyOnHit(target, options.onHit || stats.onHit, ctx.player);
+      applyOnHit(target, options.onHit || stats.onHit, ctx.player, {
+        breakIce: options.type === 'dart' || options.type === 'snowball',
+      });
       // Some throws bury themselves in the target (the Chakram).
       if (options.bury) buryInTarget(ctx, target, projectile, options.bury);
       // The coating the weapon carried when it was thrown.

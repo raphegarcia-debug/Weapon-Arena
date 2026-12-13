@@ -189,5 +189,17 @@ export function createZoneSystem(scene) {
     }
   }
 
-  return { spawn, update, zones };
+  // Remove every ground zone (round reset): patches, puddles, lightning.
+  function clear() {
+    for (const zone of zones) {
+      if (zone.data.bolt) group.remove(zone.data.bolt);
+      if (zone.data.flash) group.remove(zone.data.flash);
+      group.remove(zone.mesh);
+      zone.mesh.material.dispose();
+    }
+    zones.length = 0;
+    iceExposure.clear();
+  }
+
+  return { spawn, update, clear, zones };
 }

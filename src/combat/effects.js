@@ -108,7 +108,9 @@ export function applyEffect(state, type, data = {}) {
 
 // Apply a weapon's configured on-hit payload (config `onHit` blocks).
 // `target` is player-like: applyEffect / applyKnockback.
-export function applyOnHit(target, onHit = {}, attacker = null) {
+export function applyOnHit(target, onHit = {}, attacker = null, flags = {}) {
+  // Some attacks (darts, snowballs) always shatter hard ice.
+  const ice = flags.breakIce ? { breakIce: true } : {};
   if (onHit.bleed) target.applyEffect('bleed', { stacks: onHit.bleed, duration: onHit.bleedDuration });
   if (onHit.bleedTotal) {
     // A fixed amount of bleed damage dealt over its duration (the Sword).
@@ -119,11 +121,12 @@ export function applyOnHit(target, onHit = {}, attacker = null) {
       stacks: onHit.poison,
       noStack: onHit.poisonNoStack,
       duration: onHit.poisonDuration,
+      ...ice,
     });
   }
-  if (onHit.burn) target.applyEffect('burn');
-  if (onHit.frost) target.applyEffect('frost');
-  if (onHit.freezing) target.applyEffect('freezing');
+  if (onHit.burn) target.applyEffect('burn', ice);
+  if (onHit.frost) target.applyEffect('frost', ice);
+  if (onHit.freezing) target.applyEffect('freezing', ice);
   if (onHit.soulDrain) {
     target.applyEffect('soulDrain', typeof onHit.soulDrain === 'object' ? onHit.soulDrain : {});
   }

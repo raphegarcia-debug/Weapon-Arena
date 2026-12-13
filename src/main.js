@@ -242,6 +242,8 @@ function resetArena() {  hud.hideResults();
   returnLooseWeapons();
   projectiles.clear();
   pickups.clear();
+  // Ground zones too: fire patches, puddles and still-striking lightning.
+  zones.clear();
   corpses.clear();
   crackGroup.clear();
   pendingCorpses.length = 0;
@@ -596,6 +598,8 @@ function resetRound(bannerText) {
   returnLooseWeapons();
   projectiles.clear();
   pickups.clear();
+  // Ground zones too: fire patches, puddles and still-striking lightning.
+  zones.clear();
   crackGroup.clear(); // cracks only last for their round
   for (const coil of tangleCoils) coil.target.root.remove(coil.mesh);
   tangleCoils.length = 0;
