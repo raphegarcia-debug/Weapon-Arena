@@ -114,6 +114,14 @@ export function createPickupSystem(scene) {
         pickup.delay -= dt;
         continue;
       }
+      // Boss drops stay put until the owner claims them with the attack key.
+      if (pickup.data.requireKey) {
+        // Still animate them, just never auto-pick them up.
+        if (!pickup.data.stuck) pickup.mesh.position.y = 0.12 + Math.sin(pickup.phase) * 0.015;
+        pickup.glow.material.opacity = 0.3 + Math.abs(Math.sin(pickup.phase)) * 0.25;
+        pickup.beacon.material.opacity = 0.35 + Math.abs(Math.sin(pickup.phase * 0.8)) * 0.3;
+        continue;
+      }
       // Lying down: only a soft glimmer, no spinning. A stuck sword stays put.
       if (!pickup.data.stuck) pickup.mesh.position.y = 0.12 + Math.sin(pickup.phase) * 0.015;
       pickup.glow.material.opacity = 0.3 + Math.abs(Math.sin(pickup.phase)) * 0.25;
