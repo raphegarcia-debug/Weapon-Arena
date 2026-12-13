@@ -381,7 +381,6 @@ const titleScreen = createTitleScreen(document.body, {
     match.state = 'mode';
     modeSelect.open();
   },
-  onFullscreen: () => toggleFullscreen(),
 });
 
 // ---- Mode and difficulty (chosen before customizing) ------
@@ -446,7 +445,6 @@ const pauseMenu = createPauseMenu(document.body, {
   onCustomize: () => leavePause(() => openCustomize()),
   onMaps: () => leavePause(() => openMapSelect('quick')),
   onModes: () => leavePause(() => openModeSelect()),
-  onFullscreen: () => toggleFullscreen(),
   onQuit: () => leavePause(() => {
     hud.hideResults();
     match.state = 'title';
@@ -472,6 +470,15 @@ pauseButton.textContent = '\u275A\u275A';
 pauseButton.title = 'Pause (Esc)';
 pauseButton.addEventListener('click', () => togglePause());
 document.body.appendChild(pauseButton);
+
+// Fullscreen symbol in the corner of every menu (hidden during the fight).
+const fullscreenButton = document.createElement('button');
+fullscreenButton.id = 'fullscreen-button';
+fullscreenButton.type = 'button';
+fullscreenButton.textContent = '\u26F6';
+fullscreenButton.title = 'Fullscreen';
+fullscreenButton.addEventListener('click', () => toggleFullscreen());
+document.body.appendChild(fullscreenButton);
 
 function togglePause() {
   const live = match.state === 'entrance' || match.state === 'fight' || match.state === 'ko';
@@ -784,6 +791,9 @@ function update(dt, time) {
   touchControls?.setPlayerEnabled(1, !botLive);
   // Solo modes use the phone layout: joystick left, actions right.
   touchControls?.setSoloMode(match.mode === 'pvbot' || match.mode === 'boss');
+  // The fullscreen button belongs to the menus, not to the fight.
+  const liveFight = (match.state === 'entrance' || match.state === 'fight' || match.state === 'ko') && !match.paused;
+  fullscreenButton.style.display = liveFight ? 'none' : '';
 
   // The HUD only belongs to a live match: hide it under full-screen menus.
   const menuOpen = match.state === 'title' || match.state === 'customize' || match.state === 'select'

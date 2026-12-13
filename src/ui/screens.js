@@ -4,7 +4,7 @@
 const CONTROLS = GAME_CONFIG.controls;
 
 // ---- Title -------------------------------------------------
-export function createTitleScreen(container, { onFight, onFullscreen }) {
+export function createTitleScreen(container, { onFight }) {
   const root = document.createElement('div');
   root.id = 'title-screen';
 
@@ -30,19 +30,10 @@ export function createTitleScreen(container, { onFight, onFullscreen }) {
 
   actions.append(fightButton);
 
-  // Fullscreen as a symbol in the bottom-right corner.
-  const fullscreenButton = document.createElement('button');
-  fullscreenButton.type = 'button';
-  fullscreenButton.className = 'title-fullscreen';
-  fullscreenButton.textContent = '\u26F6';
-  fullscreenButton.title = 'Fullscreen';
-  fullscreenButton.addEventListener('click', () => {
-    if (onFullscreen) onFullscreen();
-  });
+
 
   card.append(logo, tagline, actions);
   root.appendChild(card);
-  root.appendChild(fullscreenButton);
   container.appendChild(root);
 
   let isOpen = false;
