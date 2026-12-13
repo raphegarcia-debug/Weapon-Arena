@@ -356,13 +356,18 @@ export function createPlayer(index, spawn, input) {
     const interval = ((options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale) / attackSpeedMultiplier;
     // Battle Fury quickens the wind-up as well.
     const furyWind = (buffs.get('fistFury') || 0) > 0 ? 1 - GAME_CONFIG.weapons.fistsAndKicks.fury.windUpBonus : 1;
+    const duration = options.duration || interval;
+    const windUp = (options.windUp !== undefined ? options.windUp : GLOBAL.windUpRatio * interval) * windUpMultiplier * furyWind;
     attacks[hand] = {
       weaponId,
       stats,
       meta: options.meta || {},
       elapsed: 0,
-      duration: options.duration || interval,
-      windUp: (options.windUp !== undefined ? options.windUp : GLOBAL.windUpRatio * interval) * windUpMultiplier * furyWind,
+      duration,
+      // A fast attack must still reach its hit frame: the wind-up is never
+      // allowed to outlast the swing (Bob's 2.6x fists were being removed
+      // before their 0.25 s wind-up finished).
+      windUp: Math.min(windUp, duration * 0.9),
       hasHit: false,
     };
     return true;
