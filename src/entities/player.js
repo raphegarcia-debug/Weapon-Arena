@@ -1327,7 +1327,9 @@ export function createPlayer(index, spawn, input) {
     if (stormBoltTime > 0) {
       stormBoltTime = Math.max(0, stormBoltTime - dt);
       for (const segment of stormBolt.children) {
-        if (segment.name === 'stormFlash') continue;
+        // Only the main bolt column jitters; the flash and branches keep
+        // their own placement.
+        if (segment.userData.baseX === undefined) continue;
         segment.position.x = segment.userData.baseX + (Math.random() - 0.5) * 0.22;
       }
       const fading = stormBoltTime / 0.45;
