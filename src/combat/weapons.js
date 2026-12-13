@@ -459,7 +459,9 @@ function spawnThrow(ctx, options = {}) {
         * (ctx.player.damageMultiplier || 1);
       target.takeDamage(damage, 'direct', { attackInterval: stats.attackInterval });
       applyOnHit(target, options.onHit || stats.onHit, ctx.player, {
-        breakIce: options.type === 'dart' || options.type === 'snowball',
+        // Darts shatter hard ice; snowballs do not (they only break it with a
+        // genuinely new status, per the normal rule).
+        breakIce: options.type === 'dart',
       });
       // Some throws bury themselves in the target (the Chakram).
       if (options.bury) buryInTarget(ctx, target, projectile, options.bury);
