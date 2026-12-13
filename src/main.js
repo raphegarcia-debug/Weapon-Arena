@@ -43,6 +43,35 @@ function setFlashing(enabled) {
   globalThis.REDUCE_FLASHING = !flashingEnabled;
   saveSaved('flashing', flashingEnabled);
 }
+// Floating tag over a dropped boss reward: its name and the key to take it.
+const pickupHint = document.createElement('div');
+pickupHint.id = 'pickup-hint';
+document.body.appendChild(pickupHint);
+
+function updatePickupHint() {
+  let target = null;
+  let label = '';
+  const reward = pickups.list.find((pickup) => pickup.data && pickup.data.requireKey);
+  if (reward) {
+    const name = GAME_CONFIG.weapons[reward.data.weaponId] ? GAME_CONFIG.weapons[reward.data.weaponId].name : 'Weapon';
+    target = { x: reward.x, z: reward.z };
+    label = `${name} \u00B7 press G`;
+  } else if (match.bossSpirit && match.bossSpirit.waiting) {
+    target = { x: match.bossSpirit.mesh.position.x, z: match.bossSpirit.mesh.position.z };
+    label = 'Combat Spirit \u00B7 press G';
+  }
+  if (!target) {
+    pickupHint.style.display = 'none';
+    return;
+  }
+  // Project the world spot onto the screen (above the weapon).
+  const projected = new THREE.Vector3(target.x, 2.0, target.z).project(camera);
+  pickupHint.textContent = label;
+  pickupHint.style.left = `${(projected.x * 0.5 + 0.5) * window.innerWidth}px`;
+  pickupHint.style.top = `${(-projected.y * 0.5 + 0.5) * window.innerHeight}px`;
+  pickupHint.style.display = '';
+}
+
 function flashScreen(color = '#ffffff') {
   if (!flashingEnabled) return; // flashing turned off
   screenFlash.style.background = color;
@@ -1415,6 +1444,9 @@ function update(dt, time) {
     }
     }
   }
+
+  // The floating reward tag follows its weapon every frame.
+  updatePickupHint();
 
   // Round end conditions.
   if (match.state === 'fight') {
