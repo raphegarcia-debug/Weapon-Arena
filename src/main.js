@@ -578,6 +578,10 @@ function resetRound(bannerText) {
         getConveyors: () => hazards.getConveyors(),
     });
     match.bossPhase = 1;
+    match.bossDeathHandled = false;
+    // The hidden KO'd body comes back for the next round.
+    players[0].root.visible = true;
+    players[1].root.visible = true;
     // The Frenzy one-shots reset every round.
     match.bossFrenzyBubble = false;
     match.witchStorm = null;
@@ -694,6 +698,9 @@ function endRound(winnerIndex) {
 // where it fell, and its weapon is left on the floor to be claimed with G.
 // Bob instead drops his combat spirit, which flies into you and is possessed.
 function handleBossDeath(bossPlayer) {
+  // Exactly once per round: a second call would spawn a second corpse.
+  if (match.bossDeathHandled) return;
+  match.bossDeathHandled = true;
   const boss = GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper;
   const pos = bossPlayer.root.position;
 
@@ -707,6 +714,8 @@ function handleBossDeath(bossPlayer) {
   // The corpse on the floor, with its blood (the corpse system draws the puddle).
   const sameSkin = players[0].getLook().skin === bossPlayer.getLook().skin;
   corpses.spawn(pos.x, pos.z, bossPlayer.getLook(), sameSkin ? GAME_CONFIG.customization.playerMarker.p2 : null);
+  // The KO'd model would lie next to the corpse: hide it (that caused two bodies).
+  bossPlayer.root.visible = false;
 
   // The spoils.
   const rewardWeapons = [boss.loadout && boss.loadout.left, boss.loadout && boss.loadout.right].filter(Boolean);
