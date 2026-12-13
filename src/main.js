@@ -845,21 +845,36 @@ function update(dt, time) {
     focus.set(bossPlayer.root.position.x, GAME_CONFIG.global.playerHeight, bossPlayer.root.position.z);
     updateCamera(camera, focus, 4, dt);
 
-    // The Reaper's purple chain: it spans the gap and reels the opponent in.
-    if (cut.fx && cut.fx.chain) {
-      const chain = cut.fx.chain;
+    // Purple chains: one grabs the opponent, one (if disarmed) reels the
+    // scythe back.
+    if (cut.fx && cut.fx.chains && cut.bossPos) {
       const bossPos = cut.bossPos;
-      const target = cut.pullTarget;
-      const links = chain.children;
-      links.forEach((link, i) => {
-        const t = (i + 1) / (links.length + 1);
-        link.position.set(
-          bossPos.x + (target.x - bossPos.x) * t,
-          0.9 + Math.sin(elapsed * 10 + i) * 0.05,
-          bossPos.z + (target.z - bossPos.z) * t
-        );
-        link.rotation.set(Math.PI / 2, Math.atan2(target.x - bossPos.x, target.z - bossPos.z) + (i % 2 ? Math.PI / 2 : 0), 0);
-        link.scale.setScalar(1 + Math.sin(elapsed * 20 + i) * 0.12);
+      const targets = [{ x: players[0].root.position.x, z: players[0].root.position.z }];
+      if (cut.scytheFrom) {
+        const k = Math.min(1, elapsed / (cut.duration / 2));
+        const sx = cut.scytheFrom.x + (bossPos.x - cut.scytheFrom.x) * k;
+        const sz = cut.scytheFrom.z + (bossPos.z - cut.scytheFrom.z) * k;
+        cut.scythePos = { x: sx, z: sz };
+        if (cut.scythePickup) {
+          cut.scythePickup.x = sx;
+          cut.scythePickup.z = sz;
+          cut.scythePickup.mesh.position.set(sx, 0.6, sz);
+        }
+        targets.push({ x: sx, z: sz });
+      }
+      cut.fx.chains.forEach((chain, c) => {
+        const target = targets[c] || targets[0];
+        const links = chain.children;
+        links.forEach((link, i) => {
+          const t = (i + 1) / (links.length + 1);
+          link.position.set(
+            bossPos.x + (target.x - bossPos.x) * t,
+            0.9 + Math.sin(elapsed * 10 + i) * 0.05,
+            bossPos.z + (target.z - bossPos.z) * t
+          );
+          link.rotation.set(Math.PI / 2, Math.atan2(target.x - bossPos.x, target.z - bossPos.z) + (i % 2 ? Math.PI / 2 : 0), 0);
+          link.scale.setScalar(1 + Math.sin(elapsed * 20 + i) * 0.12);
+        });
       });
     }
     // The expanding purple domain after the stomp.
@@ -871,8 +886,8 @@ function update(dt, time) {
       domain.material.opacity = (1 - t) * 0.7;
       if (t >= 1) domain.visible = false;
     }
-    // Reel the opponent toward the boss along the chain.
-    if (cut.pullFrom && elapsed < cut.duration / 2) {
+    // Reel the opponent toward the boss along the chain (not when held still).
+    if (cut.pullFrom && !cut.held && elapsed < cut.duration / 2) {
       const k = Math.min(1, elapsed / (cut.duration / 2));
       const eased = k * k;
       players[0].root.position.x = cut.pullFrom.x + (cut.pullTarget.x - cut.pullFrom.x) * eased;
@@ -889,6 +904,11 @@ function update(dt, time) {
         players[0].takeDamage(9, 'direct');
         players[0].applyKnockback(bossPos, 40, { wallStun: 2.5 });
       } else if (cut.bossId === 'soulRipper') {
+        // The second chain has the Scythe back by now: it snaps into his hands.
+        if (cut.held) {
+          if (cut.scythePickup) pickups.removeWhere((item) => item === cut.scythePickup);
+          for (const side of ['left', 'right']) bossPlayer.clearBuff(`disarm:${side}`);
+        }
         // The Scythe is stomped onto the ground: the arm slams down.
         const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
         if (rig) {
@@ -921,7 +941,7 @@ function update(dt, time) {
     if (cut.time === 0) {
       // Clean up the cutscene visuals.
       if (cut.fx) {
-        if (cut.fx.chain) scene.remove(cut.fx.chain);
+        if (cut.fx.chains) for (const chain of cut.fx.chains) scene.remove(chain);
         if (cut.fx.domain) scene.remove(cut.fx.domain);
       }
       match.cutscene = null;
@@ -994,13 +1014,31 @@ function update(dt, time) {
             // He pulls them to 2 m from himself.
             cut.pullTarget = { x: bossPos.x + (dx / length) * 2, z: bossPos.z + (dz / length) * 2 };
 
-            const chain = new THREE.Group();
-            const linkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a3aff, emissive: 0x3a1a5e, metalness: 0.7, roughness: 0.35 });
-            for (let i = 0; i < 10; i += 1) {
-              chain.add(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 10), linkMaterial));
+            // If his Scythe is not in his hands, one chain holds you still
+            // while the other reels the Scythe back.
+            const hasScythe = bossPlayer.getHandWeaponId('right') === 'scythe'
+              && bossPlayer.getBuff('disarm:right') <= 0;
+            cut.held = !hasScythe;
+            if (cut.held) {
+              const scythePickup = pickups.list.find((pickup) =>
+                pickup.data && pickup.data.weaponId === 'scythe' && pickup.data.owner === bossPlayer);
+              cut.scythePickup = scythePickup || null;
+              cut.scytheFrom = scythePickup
+                ? { x: scythePickup.x, z: scythePickup.z }
+                : { x: bossPos.x + 3, z: bossPos.z };
             }
-            scene.add(chain);
-            cut.fx = { chain, domain: null };
+
+            const makeChain = () => {
+              const chain = new THREE.Group();
+              const linkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a3aff, emissive: 0x3a1a5e, metalness: 0.7, roughness: 0.35 });
+              for (let i = 0; i < 10; i += 1) {
+                chain.add(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 10), linkMaterial));
+              }
+              scene.add(chain);
+              return chain;
+            };
+            cut.fx = { chains: [makeChain()], domain: null };
+            if (cut.held) cut.fx.chains.push(makeChain());
           }
         }
       }
