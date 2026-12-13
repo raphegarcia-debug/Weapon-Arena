@@ -679,8 +679,60 @@ function endRound(winnerIndex) {
   match.slowMo = 0.5; // spec: 0.5 s slow-motion on KO
   arena.cheer(1);
   audio.crowd();
-  audio.victory();
+  if (match.mode === 'boss') {
+    // Defeat when the boss wins; victory comes with the spoils (Bob's spirit
+    // plays it when it reaches you).
+    if (winnerIndex === 1) audio.defeat();
+    else if (match.bossId !== 'bob') audio.victory();
+  } else {
+    audio.victory();
+  }
   hud.showBanner('K.O.', 1.2);
+}
+
+// The boss's death: its abilities stop at once, its corpse (with blood) lies
+// where it fell, and its weapon is left on the floor to be claimed with G.
+// Bob instead drops his combat spirit, which flies into you and is possessed.
+function handleBossDeath(bossPlayer) {
+  const boss = GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper;
+  const pos = bossPlayer.root.position;
+
+  // Abilities stop immediately.
+  for (const name of ['soulAura', 'soulBarrier', 'stormActive', 'fistFury', 'furyCharging', 'hardIce', 'invincible']) {
+    bossPlayer.clearBuff(name);
+  }
+  match.witchStorm = null;
+  match.bossFrenzyBubble = true;
+
+  // The corpse on the floor, with its blood (the corpse system draws the puddle).
+  const sameSkin = players[0].getLook().skin === bossPlayer.getLook().skin;
+  corpses.spawn(pos.x, pos.z, bossPlayer.getLook(), sameSkin ? GAME_CONFIG.customization.playerMarker.p2 : null);
+
+  // The spoils.
+  const rewardWeapons = [boss.loadout && boss.loadout.left, boss.loadout && boss.loadout.right].filter(Boolean);
+  if (match.bossId === 'bob') {
+    // His combat spirit: it flies to you, its outline blending into yours.
+    const spirit = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.25, 0),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(bossPlayer.getLook().weaponColor), toneMapped: false })
+    );
+    spirit.position.set(pos.x, 1.2, pos.z);
+    scene.add(spirit);
+    match.bossSpirit = {
+      mesh: spirit,
+      from: new THREE.Color(bossPlayer.getLook().weaponColor),
+      to: new THREE.Color(players[0].getLook().weaponColor),
+      t: 0,
+      weapon: rewardWeapons[0] || 'fistsAndKicks',
+    };
+  } else {
+    for (const id of rewardWeapons) {
+      pickups.spawn(pos.x, pos.z, {
+        hand: 'right', hands: ['left', 'right'], weaponId: id,
+        owner: players[0], restore: false, requireKey: true, unlock: id,
+      }, bossPlayer.getColor());
+    }
+  }
 }
 
 // After the KO beat: award the round, then continue or end the match.
@@ -722,6 +774,20 @@ function processInput() {
 
   if (match.state !== 'fight') return;
   for (const event of events) {
+    // Claiming a boss drop with the attack key (G) instead of walking over it.
+    if (event.player === 0 && (event.type === 'tap' || event.type === 'press')) {
+      const claimant = players[0];
+      const reward = pickups.list.find((pickup) => pickup.data && pickup.data.requireKey
+        && Math.hypot(pickup.x - claimant.root.position.x, pickup.z - claimant.root.position.z) <= GAME_CONFIG.global.pickupRadius);
+      if (reward) {
+        if (reward.data.unlock) saveSaved(`${reward.data.unlock}Unlocked`, true);
+        const rewardName = GAME_CONFIG.weapons[reward.data.weaponId] ? GAME_CONFIG.weapons[reward.data.weaponId].name : 'weapon';
+        claimant.setNotice(`Picked up ${rewardName}`);
+        audio.ability();
+        pickups.removeWhere((item) => item === reward);
+        continue;
+      }
+    }
     if (event.type === 'dodge') {
       const dodger = players[event.player];
       if (dodger.startDodge(players[1 - event.player], event.axis)) {
@@ -1274,21 +1340,45 @@ function update(dt, time) {
 
   }
 
+  // Bob's combat spirit flies to the player, blending into their outline
+  // color, and is possessed on arrival.
+  if (match.bossSpirit) {
+    const spiritState = match.bossSpirit;
+    spiritState.t = Math.min(1, spiritState.t + dt / 1.0);
+    const target = players[0].root.position;
+    spiritState.mesh.position.x += (target.x - spiritState.mesh.position.x) * Math.min(1, dt * 6);
+    spiritState.mesh.position.z += (target.z - spiritState.mesh.position.z) * Math.min(1, dt * 6);
+    spiritState.mesh.position.y += (1.0 - spiritState.mesh.position.y) * Math.min(1, dt * 6);
+    spiritState.mesh.rotation.y += dt * 6;
+    spiritState.mesh.material.color.copy(spiritState.from).lerp(spiritState.to, spiritState.t);
+    if (spiritState.t >= 1) {
+      scene.remove(spiritState.mesh);
+      saveSaved(`${spiritState.weapon}Unlocked`, true);
+      match.bossSpirit = null;
+      audio.victory(); // the spirit is possessed
+    }
+  }
+
   // Round end conditions.
   if (match.state === 'fight') {
     const deadIndex = players.findIndex((player) => player.isKo());
     if (deadIndex !== -1) {
       // The loser's corpse stays in the arena for the next round.
       const loser = players[deadIndex];
-      // The corpse keeps the loser's whole look. When both fighters share a
-      // skin color, an outline in the marker color keeps them apart.
-      const sameSkin = players[0].getLook().skin === players[1].getLook().skin;
-      pendingCorpses.push({
-        x: loser.root.position.x,
-        z: loser.root.position.z,
-        look: loser.getLook(),
-        outline: sameSkin ? GAME_CONFIG.customization.playerMarker[deadIndex === 0 ? 'p1' : 'p2'] : null,
-      });
+      if (match.mode === 'boss' && deadIndex === 1) {
+        // Bosses drop their spoils right where they fall.
+        handleBossDeath(loser);
+      } else {
+        // The corpse keeps the loser's whole look. When both fighters share a
+        // skin color, an outline in the marker color keeps them apart.
+        const sameSkin = players[0].getLook().skin === players[1].getLook().skin;
+        pendingCorpses.push({
+          x: loser.root.position.x,
+          z: loser.root.position.z,
+          look: loser.getLook(),
+          outline: sameSkin ? GAME_CONFIG.customization.playerMarker[deadIndex === 0 ? 'p1' : 'p2'] : null,
+        });
+      }
       endRound(deadIndex === 0 ? 1 : 0);
     } else if (match.timeLeft <= 0) {
       if (first.health === second.health) {

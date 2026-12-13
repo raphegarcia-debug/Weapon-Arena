@@ -146,6 +146,13 @@ export function createAudio() {
     // Error buzz when a weapon can't be used.
     buzz: () => tone({ frequency: 140, slideTo: 110, duration: 0.2, gain: 0.14, type: 'square' }),
 
+    // Defeat: a low descending lament.
+    defeat: () => {
+      [392, 330, 262, 196].forEach((frequency, i) => {
+        setTimeout(() => tone({ frequency, duration: 0.45, gain: 0.14, type: 'triangle' }), i * 190);
+      });
+    },
+
     // Short victory fanfare: four rising notes.
     victory: () => {
       [523, 659, 784, 1046].forEach((frequency, i) => {
