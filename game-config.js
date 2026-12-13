@@ -841,6 +841,8 @@ const GAME_CONFIG = {
     greatsword: {
       name: "Greatsword", hands: 2, category: "melee",
       damage: 10.5, attackInterval: 1.3, range: 2.6, supportGrip: 0.15,
+      // A slice of each hit becomes bleeding instead of direct damage.
+      bleedConversion: { normal: 0.075, whirlwind: 0.05 },
       onHit: { knockback: "heavy" },
       ability: {
         name: "Whirlwind", cooldown: 11, duration: 3, damagePerHit: 0.75, hitEvery: 0.1, dizzyAfter: 1,
@@ -890,6 +892,7 @@ const GAME_CONFIG = {
     cannon: {
       name: "Cannon", hands: 2, category: "ranged",
       damage: 10, fuse: 0.5, reload: 4, attackInterval: 5, range: 30,
+      cooldown: 7.5,                  // reload starts only after the shot is done
       projectileSpeed: 60,                   // very fast
       onHit: { bleed: 3 },
       selfKnockback: 2,                      // recoil pushes YOU back (halved)

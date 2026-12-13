@@ -101,6 +101,8 @@ function ability(ctx, cooldown, fn, key) {
   if ((ctx.player.getBuff(`disarm:${ctx.hand}`) || 0) > 0) return false;
   // Melted into a puddle: no abilities until it pops back out.
   if (ctx.player.isPuddle && ctx.player.isPuddle()) return false;
+  // Tangled by the whip: no abilities either.
+  if (ctx.player.getEffects && ctx.player.getEffects().control.type === 'tangled') return false;
   const abilityKey = key || (ctx.stats.ability ? ctx.stats.ability.name : 'ability');
   if (!ctx.player.tryCooldown(ctx.hand, cooldown, abilityKey)) return false;
   const result = fn();
@@ -391,6 +393,14 @@ function spawnThrow(ctx, options = {}) {
 
   if (ctx.audio) ctx.audio.throw();
 
+  // Notify once when the projectile is done (hit or landed).
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (options.onDone) options.onDone();
+  };
+
   return ctx.projectiles.spawn({
     type: options.type,
     owner: ctx.player,
@@ -489,8 +499,10 @@ function spawnThrow(ctx, options = {}) {
         ctx.burst(target.root.position.x, target.root.position.z, 0xffa24d);
       }
       ctx.onDamage({ target, amount: damage, position: target.chestPosition() });
+      finish();
     },
     onLand: (projectile) => {
+      finish();
       // A missed cannonball cracks the wall where it hits.
       if (meta.wallCrack && !projectile.hitSomething && ctx.crack) {
         ctx.crack(projectile.position.x, projectile.position.z, true);
@@ -1093,7 +1105,9 @@ export const WEAPONS = {
 
   greatsword: {
     onTap(ctx) {
-      return attack(ctx);
+      // Part of the hit turns into bleeding instead of direct damage.
+      const conversion = ctx.stats.bleedConversion;
+      return attack(ctx, conversion ? { meta: { bleedPortion: conversion.normal } } : {});
     },
     onHoldStart(ctx) {
       // Whirlwind: a fast 3 s spin with rapid hits, then dizzy.
@@ -1101,6 +1115,7 @@ export const WEAPONS = {
       // eat the cooldown for nothing).
       if (ctx.player.getAttackInfo(ctx.hand)) return false;
       const whirl = ctx.stats.ability;
+      const conversion = ctx.stats.bleedConversion;
       return ability(ctx, whirl.cooldown, () => {
         const started = attack(ctx, {
           stats: { ...ctx.stats, attackInterval: whirl.duration, range: whirl.range, damage: whirl.damagePerHit, onHit: {} },
@@ -1113,6 +1128,7 @@ export const WEAPONS = {
             damageOverride: whirl.damagePerHit,
             repeatEvery: whirl.hitEvery,
             dizzyAfter: whirl.dizzyAfter,
+            ...(conversion ? { bleedPortion: conversion.whirlwind } : {}),
           },
         });
         // Spinning slows the fighter down while it lasts.
@@ -1278,9 +1294,13 @@ export const WEAPONS = {
         ctx.player.applyKnockback(ctx.opponent.root.position, ctx.stats.selfKnockback);
         return true;
       }
-      // Fire: a very fast heavy ball; a miss cracks the wall.
-      if (!ctx.player.tryAttackCooldown(ctx.hand, ctx.stats.attackInterval)) return false;
-      spawnThrow(ctx, { type: 'cannonball', radius: 0.16, speed: ctx.stats.projectileSpeed, meta: { wallCrack: true } });
+      // Fire: a very fast heavy ball; a miss cracks the wall. The reload only
+      // starts once the ball is done (hit or landed).
+      if (ctx.player.getCooldownFor(ctx.hand, 'cannonReload') > 0) return false;
+      spawnThrow(ctx, {
+        type: 'cannonball', radius: 0.16, speed: ctx.stats.projectileSpeed, meta: { wallCrack: true },
+        onDone: () => ctx.player.setCooldown(ctx.hand, ctx.stats.cooldown, 'cannonReload'),
+      });
       ctx.player.applyKnockback(ctx.opponent.root.position, ctx.stats.selfKnockback);
       return true;
     },
@@ -1912,6 +1932,13 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
   const comboResult = combos ? combos.meleeBonus(attacker, target, swing) : null;
   if (comboResult) damage += comboResult.damage;
 
+  // Part of the hit can be turned into bleeding instead.
+  let bleedPortionDamage = 0;
+  if (meta.bleedPortion) {
+    bleedPortionDamage = damage * meta.bleedPortion;
+    damage -= bleedPortionDamage;
+  }
+
   target.takeDamage(damage, 'direct', {
     attackInterval: stats.attackInterval,
     interruptsEverything: Boolean(stats.interruptsEverything),
@@ -1926,6 +1953,7 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
     applyCoatings(attacker, target, hand);
   }
   if (meta.whipBleed) target.applyEffect('whipBleed', { total: meta.whipBleed, duration: stats.onHit.bleedDuration });
+  if (bleedPortionDamage > 0) target.applyEffect('whipBleed', { total: bleedPortionDamage, duration: EFFECTS.bleed.duration });
   if (meta.freeze) target.applyControl('frozen', meta.freeze);
   if (meta.sideKnock) {
     // Shove to the side: push perpendicular to the attacker-target line.
