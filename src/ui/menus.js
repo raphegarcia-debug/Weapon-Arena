@@ -347,7 +347,8 @@ export function createWeaponSelect(container, { onStart, onBack }) {
         hint.textContent = '1-HANDED: a weapon in each hand. 2-HANDED: one big weapon that fills both hands.';
         view.detail.append(prompt, hint);
       } else {
-        const info = state.slots[state.active - 1] ? describeWeapon(state.slots[state.active - 1]) : null;
+        const otherHand = state.active === 1 ? state.slots[1] : state.slots[0];
+        const info = state.slots[state.active - 1] ? describeWeapon(state.slots[state.active - 1], otherHand) : null;
         if (info) {
           const heading = document.createElement('div');
           heading.className = 'ws-detail-name';

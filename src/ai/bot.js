@@ -377,7 +377,7 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
 
     // Never press into a wall: slide along it instead. This is what made
     // ranged bots "stick" - backing away from a close opponent pinned them
-    // to the wall with no way out.
+    // to the wall with no way out. In a corner, head toward the arena middle.
     const margin = 1.2;
     const atWest = self.root.position.x < -bounds.halfWidth + margin;
     const atEast = self.root.position.x > bounds.halfWidth - margin;
@@ -386,11 +386,11 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
 
     if ((atWest && move.x < 0) || (atEast && move.x > 0)) {
       move.x = 0;
-      if (Math.abs(move.z) < 0.2) move.z = strafeDir; // slide along the wall
+      if (Math.abs(move.z) < 0.15) move.z = self.root.position.z > 0 ? -1 : 1; // out of the corner
     }
     if ((atNorth && move.z < 0) || (atSouth && move.z > 0)) {
       move.z = 0;
-      if (Math.abs(move.x) < 0.2) move.x = strafeDir;
+      if (Math.abs(move.x) < 0.15) move.x = self.root.position.x > 0 ? -1 : 1;
     }
     virtual.setMove(move);
 

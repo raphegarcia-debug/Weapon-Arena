@@ -1701,7 +1701,7 @@ export const WEAPONS = {
 export const AVAILABLE_WEAPONS = Object.keys(WEAPONS);
 
 // Compact summary used by the weapon-select cards.
-export function describeWeapon(weaponId) {
+export function describeWeapon(weaponId, pairedWith = null) {
   const source = CFG[weaponId];
   if (!source) return null;
 
@@ -1790,7 +1790,11 @@ export function describeWeapon(weaponId) {
               ? `Tap = throw potion${cooldownSuffix(stats.ammo.refillEvery)}`
               : `Tap = attack (${tapInterval}s)`);
   }
-  if (behavior.onDoubleTap) moves.push(`Double-tap = ${doubleInfo[0]}${cooldownSuffix(doubleInfo[1])}`);
+  if (behavior.onDoubleTap) {
+    // The potion's double-tap (broom flight) only exists with the wand.
+    const broomOnly = weaponId === 'potion' && pairedWith !== 'wand';
+    if (!broomOnly) moves.push(`Double-tap = ${doubleInfo[0]}${cooldownSuffix(doubleInfo[1])}`);
+  }
   if (behavior.onHoldStart) moves.push(`Hold = ${holdInfo[0]}${cooldownSuffix(holdInfo[1])}`);
   if (behavior.onHoldRelease) moves.push(releaseInfo);
 

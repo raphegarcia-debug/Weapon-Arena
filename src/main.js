@@ -227,10 +227,20 @@ function applyIdentityColors() {
   players.forEach((player, index) => hud.setHealthColor(index, player.getLook().healthColor));
 }
 
+// Loose weapons on the floor go back to their owners when a round ends.
+function returnLooseWeapons() {
+  for (const pickup of pickups.list) {
+    const data = pickup.data;
+    if (!data || !data.owner || !data.restore) continue;
+    for (const hand of data.hands || [data.hand]) data.owner.clearBuff(`disarm:` + hand);
+  }
+}
+
 // Wipe the arena back to a clean slate when setting up a new match.
 function resetArena() {  hud.hideResults();
   match.round = 1;
   match.wins = [0, 0];
+  returnLooseWeapons();
   projectiles.clear();
   pickups.clear();
   corpses.clear();
@@ -581,6 +591,7 @@ function resetRound(bannerText) {
     const p2Name = players[1].getLook().name || (bot ? GAME_CONFIG.bots.names[match.difficulty] : 'PLAYER 2');
     hud.setPlayerLabel(1, p2Name, bot ? 'BOT' : '');
   }
+  returnLooseWeapons();
   projectiles.clear();
   pickups.clear();
   crackGroup.clear(); // cracks only last for their round

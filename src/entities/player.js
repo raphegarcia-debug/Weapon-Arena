@@ -152,7 +152,8 @@ export function createPlayer(index, spawn, input) {
       straw.position.set((i - 2) * 0.04, 0, -0.75);
       broomMesh.add(straw);
     }
-    broomMesh.position.set(0, 0.42, 0);
+    // Under the rider's hips (the figure sits on it).
+    broomMesh.position.set(0, 1.28, 0);
     broomMesh.visible = false;
     root.add(broomMesh);
   }
@@ -162,8 +163,9 @@ export function createPlayer(index, spawn, input) {
     new THREE.ConeGeometry(1.2, 3, 16, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide })
   );
-  broomCone.rotation.x = -Math.PI / 2;
-  broomCone.position.set(0, 0.9, 1.8);
+  // The hex sprays out BEHIND the broom.
+  broomCone.rotation.x = Math.PI / 2;
+  broomCone.position.set(0, 1.16, -1.8);
   broomCone.visible = false;
   root.add(broomCone);
   let broomConeTimer = 0;
@@ -601,7 +603,9 @@ export function createPlayer(index, spawn, input) {
     let angle = Math.atan2(dx, dz) - root.rotation.y;
     while (angle > Math.PI) angle -= Math.PI * 2;
     while (angle < -Math.PI) angle += Math.PI * 2;
-    if (distance > cone.range || Math.abs(angle) > (cone.angle * Math.PI) / 360) return;
+    // The hex sprays out BEHIND the broom.
+    const behind = Math.abs(Math.abs(angle) - Math.PI);
+    if (distance > cone.range || behind > (cone.angle * Math.PI) / 360) return;
 
     opponent.takeDamage(cone.damage, 'dot');
     if (kind === 'shock') opponent.applyEffect('shock', { duration: cone.effectDuration, damagePerSecond: cone.damage });
@@ -1204,6 +1208,7 @@ export function createPlayer(index, spawn, input) {
       broomMesh.visible = true;
       broomMesh.scale.setScalar(1);
       broomMesh.rotation.y += dt * 0.5;
+      broomMesh.position.y = 1.28; // stays under the sitting rider
       figure.position.y = 0.5 + Math.sin(walkPhase * 4) * 0.05;
 
       // Sitting on the broom: legs bent forward over the handle.
@@ -1231,6 +1236,7 @@ export function createPlayer(index, spawn, input) {
       broom.landing = Math.max(0, broom.landing - dt);
       const shrink = broom.landing / broomCfg.landingTime;
       broomMesh.scale.setScalar(shrink);
+      broomMesh.position.y = 1.28 * shrink + 0.42 * (1 - shrink);
       figure.position.y = 0.5 * shrink;
       if (broom.landing === 0) broomMesh.visible = false;
     }
