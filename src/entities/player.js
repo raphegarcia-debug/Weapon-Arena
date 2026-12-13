@@ -228,8 +228,17 @@ export function createPlayer(index, spawn, input) {
       x += (Math.random() - 0.5) * 0.5;
       y += 1.25;
     }
-    // The strike flash right at the wand.
-    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), stormFlashMaterial);
+    // Extra bolts branching out of the wand.
+    for (let b = 0; b < 3; b += 1) {
+      const branch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.1, 0.05), stormBoltMaterial);
+      const angle = (b / 3) * Math.PI * 2;
+      branch.position.set(0.15 + Math.cos(angle) * 0.5, 2.6, 0.25 + Math.sin(angle) * 0.2);
+      branch.rotation.z = (Math.random() - 0.5) * 1.4;
+      branch.rotation.x = (Math.random() - 0.5) * 1.0;
+      stormBolt.add(branch);
+    }
+    // The blinding strike flash right at the wand.
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), stormFlashMaterial);
     flash.position.set(0.15, 1.9, 0.25);
     flash.name = 'stormFlash';
     stormBolt.add(flash);
@@ -493,7 +502,8 @@ export function createPlayer(index, spawn, input) {
 
     // Calling the storm: the wand points at the sky (this is a 1H weapon, so
     // it must come before the 2H branch).
-    if (stormBoltTime > 0 && weaponIds[hand] === 'wand') {
+    // The storm charge also raises the wand.
+    if ((stormBoltTime > 0 || (buffs.get('stormCharge') || 0) > 0) && weaponIds[hand] === 'wand') {
       shoulder.rotation.set(-2.9, 0, sign * 0.1);
       elbow.rotation.x = -0.1;
       return;

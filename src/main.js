@@ -1131,7 +1131,13 @@ function update(dt, time) {
       if (boss.id === 'witch' && phase.id >= 3) {
         if (!match.witchStorm) match.witchStorm = { charge: 1, timer: 0 };
         if (match.witchStorm.charge > 0) {
+          // Charging: she raises her crackling wand.
+          players[1].setBuff('stormCharge', 0.1);
           match.witchStorm.charge -= dt;
+          if (match.witchStorm.charge <= 0) {
+            // The blinding flash as the bolts burst out of her wand.
+            if (players[1].castStormBolt) players[1].castStormBolt();
+          }
         } else {
           match.witchStorm.timer -= dt;
           if (match.witchStorm.timer <= 0) {
