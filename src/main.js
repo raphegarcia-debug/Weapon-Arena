@@ -34,7 +34,17 @@ const app = document.getElementById('app');
 const screenFlash = document.createElement('div');
 screenFlash.id = 'screen-flash';
 document.body.appendChild(screenFlash);
+
+// Players can turn the flashing lights off (saved between sessions).
+let flashingEnabled = loadSaved('flashing', true) !== false;
+globalThis.REDUCE_FLASHING = !flashingEnabled;
+function setFlashing(enabled) {
+  flashingEnabled = Boolean(enabled);
+  globalThis.REDUCE_FLASHING = !flashingEnabled;
+  saveSaved('flashing', flashingEnabled);
+}
 function flashScreen() {
+  if (!flashingEnabled) return; // flashing turned off
   screenFlash.classList.remove('is-flashing');
   void screenFlash.offsetWidth; // restart the animation
   screenFlash.classList.add('is-flashing');
@@ -402,6 +412,8 @@ const titleScreen = createTitleScreen(document.body, {
     match.state = 'mode';
     modeSelect.open();
   },
+  onToggleFlash: (enabled) => setFlashing(enabled),
+  flashing: flashingEnabled,
 });
 
 // ---- Mode and difficulty (chosen before customizing) ------
@@ -760,8 +772,11 @@ function onDamage(attacker, { target, amount, position, type = 'regular' }) {
   arena.cheer(0.5);
   audio.hit();
   if (target) {
-    const status = target.getStatusList().find((entry) => ['bleed', 'poison', 'burn', 'frost', 'freezing', 'frozen'].includes(entry.type));
+    // Each effect has its own sound (shock crackles, frost shimmers...).
+    const SOUND_STATUSES = ['bleed', 'poison', 'burn', 'frost', 'freezing', 'frozen', 'shock', 'frostbite', 'soulDrain'];
+    const status = target.getStatusList().find((entry) => SOUND_STATUSES.includes(entry.type));
     if (status) audio.status(status.type);
+    else if (SOUND_STATUSES.includes(type)) audio.status(type);
   }
   if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, comboCount);
 }

@@ -1334,8 +1334,9 @@ export function createPlayer(index, spawn, input) {
       }
       const fading = stormBoltTime / 0.45;
       stormBoltMaterial.opacity = fading;
-      // The strike flash blinks fast at the wand, then fades.
-      stormFlashMaterial.opacity = fading * (Math.sin(stormBoltTime * 60) > 0 ? 1 : 0.3);
+      // The strike flash blinks fast at the wand, then fades - a steady glow
+      // when flashing is turned off.
+      stormFlashMaterial.opacity = fading * (globalThis.REDUCE_FLASHING ? 0.7 : (Math.sin(stormBoltTime * 60) > 0 ? 1 : 0.3));
       if (stormBoltTime === 0) stormBolt.visible = false;
     }
 

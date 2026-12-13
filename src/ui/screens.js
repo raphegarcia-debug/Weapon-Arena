@@ -4,7 +4,7 @@
 const CONTROLS = GAME_CONFIG.controls;
 
 // ---- Title -------------------------------------------------
-export function createTitleScreen(container, { onFight }) {
+export function createTitleScreen(container, { onFight, onToggleFlash, flashing = true } = {}) {
   const root = document.createElement('div');
   root.id = 'title-screen';
 
@@ -29,6 +29,19 @@ export function createTitleScreen(container, { onFight }) {
   fightButton.addEventListener('click', () => onFight());
 
   actions.append(fightButton);
+
+  // Accessibility: turn the flashing lights off.
+  const flashButton = document.createElement('button');
+  flashButton.type = 'button';
+  flashButton.className = 'title-button is-secondary';
+  const flashLabel = () => { flashButton.textContent = `FLASHING: ${flashing ? 'ON' : 'OFF'}`; };
+  flashLabel();
+  flashButton.addEventListener('click', () => {
+    flashing = !flashing;
+    flashLabel();
+    if (onToggleFlash) onToggleFlash(flashing);
+  });
+  actions.appendChild(flashButton);
 
 
 

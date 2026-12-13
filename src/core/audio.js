@@ -120,6 +120,16 @@ export function createAudio() {
         tone({ frequency: 500, slideTo: 380, duration: 0.3, gain: 0.08, type: 'triangle' });
       } else if (type === 'bleed') {
         tone({ frequency: 220, slideTo: 150, duration: 0.2, gain: 0.08, type: 'triangle' });
+      } else if (type === 'shock') {
+        // Electric: a sharp crackle.
+        tone({ frequency: 1800, slideTo: 400, duration: 0.12, gain: 0.09, type: 'square' });
+        tone({ frequency: 900, slideTo: 200, duration: 0.18, gain: 0.06, type: 'sawtooth' });
+      } else if (type === 'frostbite') {
+        // Deep cold: a high shimmer.
+        tone({ frequency: 1900, slideTo: 2600, duration: 0.3, gain: 0.07 });
+        tone({ frequency: 950, slideTo: 1300, duration: 0.3, gain: 0.05, type: 'triangle' });
+      } else if (type === 'soulDrain') {
+        tone({ frequency: 160, slideTo: 320, duration: 0.4, gain: 0.08, type: 'sawtooth' });
       }
     },
     crowd: () => whoosh({ from: 500, to: 900, duration: 1.6, gain: 0.75, q: 0.5, swell: true }),
