@@ -838,11 +838,46 @@ function update(dt, time) {
   if (match.cutscene) {
     const cut = match.cutscene;
     cut.time = Math.max(0, cut.time - dt);
+    const elapsed = cut.duration - cut.time;
 
     // Focus the camera on the boss.
     const bossPlayer = players[1];
     focus.set(bossPlayer.root.position.x, GAME_CONFIG.global.playerHeight, bossPlayer.root.position.z);
     updateCamera(camera, focus, 4, dt);
+
+    // The Reaper's purple chain: it spans the gap and reels the opponent in.
+    if (cut.fx && cut.fx.chain) {
+      const chain = cut.fx.chain;
+      const bossPos = cut.bossPos;
+      const target = cut.pullTarget;
+      const links = chain.children;
+      links.forEach((link, i) => {
+        const t = (i + 1) / (links.length + 1);
+        link.position.set(
+          bossPos.x + (target.x - bossPos.x) * t,
+          0.9 + Math.sin(elapsed * 10 + i) * 0.05,
+          bossPos.z + (target.z - bossPos.z) * t
+        );
+        link.rotation.set(Math.PI / 2, Math.atan2(target.x - bossPos.x, target.z - bossPos.z) + (i % 2 ? Math.PI / 2 : 0), 0);
+        link.scale.setScalar(1 + Math.sin(elapsed * 20 + i) * 0.12);
+      });
+    }
+    // The expanding purple domain after the stomp.
+    if (cut.fx && cut.fx.domain) {
+      const domain = cut.fx.domain;
+      domain.userData.age += dt;
+      const t = Math.min(1, domain.userData.age / 0.7);
+      domain.scale.setScalar(1 + t * 7);
+      domain.material.opacity = (1 - t) * 0.7;
+      if (t >= 1) domain.visible = false;
+    }
+    // Reel the opponent toward the boss along the chain.
+    if (cut.pullFrom && elapsed < cut.duration / 2) {
+      const k = Math.min(1, elapsed / (cut.duration / 2));
+      const eased = k * k;
+      players[0].root.position.x = cut.pullFrom.x + (cut.pullTarget.x - cut.pullFrom.x) * eased;
+      players[0].root.position.z = cut.pullFrom.z + (cut.pullTarget.z - cut.pullFrom.z) * eased;
+    }
 
     if (!cut.done && cut.time <= cut.duration / 2) {
       cut.done = true;
@@ -854,22 +889,43 @@ function update(dt, time) {
         players[0].takeDamage(9, 'direct');
         players[0].applyKnockback(bossPos, 40, { wallStun: 2.5 });
       } else if (cut.bossId === 'soulRipper') {
-        // The Scythe's handle slams the floor: 5 damage + a slight push.
+        // The Scythe is stomped onto the ground: the arm slams down.
+        const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
+        if (rig) {
+          rig.shoulders.right.rotation.set(0.7, 0, 0.15);
+          rig.elbows.right.rotation.x = -0.15;
+          rig.shoulders.left.rotation.set(0.5, 0, -0.3);
+        }
+        // A purple domain expands from the stomp.
+        if (cut.fx) {
+          const domain = new THREE.Mesh(
+            new THREE.RingGeometry(0.8, 1.15, 32),
+            new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+          );
+          domain.rotation.x = -Math.PI / 2;
+          domain.position.set(bossPos.x, 0.04, bossPos.z);
+          domain.userData.age = 0;
+          scene.add(domain);
+          cut.fx.domain = domain;
+        }
+
+        // 5 damage + a slight push, then the bubble rises around his domain.
         players[0].takeDamage(5, 'direct');
         players[0].applyKnockback(bossPos, GAME_CONFIG.effects.knockback.light);
-        // The opponent is brought into his domain, then the bubble rises.
-        const dx = players[0].root.position.x - bossPos.x;
-        const dz = players[0].root.position.z - bossPos.z;
-        const length = Math.hypot(dx, dz) || 1;
-        players[0].root.position.x = bossPos.x + (dx / length) * 2;
-        players[0].root.position.z = bossPos.z + (dz / length) * 2;
         match.bossFrenzyBubble = true;
         players[1].addBonusHealth(3);
         players[1].startSoulAura({ forever: true });
       }
     }
 
-    if (cut.time === 0) match.cutscene = null;
+    if (cut.time === 0) {
+      // Clean up the cutscene visuals.
+      if (cut.fx) {
+        if (cut.fx.chain) scene.remove(cut.fx.chain);
+        if (cut.fx.domain) scene.remove(cut.fx.domain);
+      }
+      match.cutscene = null;
+    }
     renderer.render(scene, camera);
     return;
   }
@@ -923,6 +979,29 @@ function update(dt, time) {
         if (phase.id === 3) {
           hud.showBanner('FRENZY!', 1.2);
           match.cutscene = { time: 1.4, duration: 1.4, bossId: match.bossId, done: false };
+
+          // The Reaper's cutscene: a purple chain reels the opponent into his
+          // domain, then the Scythe is stomped down.
+          if (match.bossId === 'soulRipper') {
+            const cut = match.cutscene;
+            const bossPos = bossPlayer.root.position;
+            const playerPos = players[0].root.position;
+            const dx = playerPos.x - bossPos.x;
+            const dz = playerPos.z - bossPos.z;
+            const length = Math.hypot(dx, dz) || 1;
+            cut.bossPos = { x: bossPos.x, z: bossPos.z };
+            cut.pullFrom = { x: playerPos.x, z: playerPos.z };
+            // He pulls them to 2 m from himself.
+            cut.pullTarget = { x: bossPos.x + (dx / length) * 2, z: bossPos.z + (dz / length) * 2 };
+
+            const chain = new THREE.Group();
+            const linkMaterial = new THREE.MeshStandardMaterial({ color: 0x8a3aff, emissive: 0x3a1a5e, metalness: 0.7, roughness: 0.35 });
+            for (let i = 0; i < 10; i += 1) {
+              chain.add(new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.02, 6, 10), linkMaterial));
+            }
+            scene.add(chain);
+            cut.fx = { chain, domain: null };
+          }
         }
       }
     }
