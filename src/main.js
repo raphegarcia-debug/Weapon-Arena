@@ -43,8 +43,9 @@ function setFlashing(enabled) {
   globalThis.REDUCE_FLASHING = !flashingEnabled;
   saveSaved('flashing', flashingEnabled);
 }
-function flashScreen() {
+function flashScreen(color = '#ffffff') {
   if (!flashingEnabled) return; // flashing turned off
+  screenFlash.style.background = color;
   screenFlash.classList.remove('is-flashing');
   void screenFlash.offsetWidth; // restart the animation
   screenFlash.classList.add('is-flashing');
@@ -963,8 +964,15 @@ function update(dt, time) {
       } else if (cut.bossId === 'soulRipper') {
         if (cut.held) {
           // Grab the Scythe first: the second chain brings it home. The stomp
-          // comes right after.
+          // comes right after. It is taken from wherever it is (floor, wall or
+          // buried in someone) so he ends up with exactly one and keeps it.
           if (cut.scythePickup) pickups.removeWhere((item) => item === cut.scythePickup);
+          for (let i = projectiles.list.length - 1; i >= 0; i -= 1) {
+            const p = projectiles.list[i];
+            if (p.type !== 'scythe' || p.owner !== bossPlayer) continue;
+            p.mesh.removeFromParent();
+            projectiles.list.splice(i, 1);
+          }
           for (const side of ['left', 'right']) bossPlayer.clearBuff(`disarm:${side}`);
         } else {
           reaperStomp();
@@ -1039,7 +1047,8 @@ function update(dt, time) {
         if (phase.id === 3) {
           hud.showBanner('FRENZY!', 1.2);
           audio.cutscene();
-          flashScreen();
+          // Each boss flashes in its own color.
+          flashScreen(match.bossId === 'witch' ? '#ffe066' : match.bossId === 'bob' ? '#ff8a4d' : '#8a3aff');
           match.cutscene = { time: 1.4, duration: 1.4, bossId: match.bossId, done: false };
 
           // The Reaper's cutscene: a purple chain reels the opponent into his
@@ -1064,10 +1073,16 @@ function update(dt, time) {
             if (cut.held) {
               const scythePickup = pickups.list.find((pickup) =>
                 pickup.data && pickup.data.weaponId === 'scythe' && pickup.data.owner === bossPlayer);
+              // It may also be buried in someone (a stuck projectile).
+              const stuckScythe = projectiles.list.find((projectile) =>
+                projectile.type === 'scythe' && projectile.owner === bossPlayer && projectile.stickTo);
               cut.scythePickup = scythePickup || null;
+              cut.stuckScythe = stuckScythe || null;
               cut.scytheFrom = scythePickup
                 ? { x: scythePickup.x, z: scythePickup.z }
-                : { x: bossPos.x + 3, z: bossPos.z };
+                : stuckScythe
+                  ? { x: stuckScythe.stickTo.root.position.x, z: stuckScythe.stickTo.root.position.z }
+                  : { x: bossPos.x + 3, z: bossPos.z };
             }
 
             const makeChain = () => {
@@ -1165,7 +1180,7 @@ function update(dt, time) {
             // The blinding flash as the bolts burst out of her wand.
             if (players[1].castStormBolt) players[1].castStormBolt();
             audio.thunder();
-            flashScreen();
+            flashScreen('#ffe066');
           }
         } else {
           match.witchStorm.timer -= dt;
