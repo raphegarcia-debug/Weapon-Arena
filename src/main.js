@@ -1277,7 +1277,7 @@ function update(dt, time) {
             cut.pendingBarrier = false;
             match.bossFrenzyBubble = true;
             players[1].addBonusHealth(3);
-            players[1].startSoulAura({ forever: true, grow: 0.9 });
+            players[1].startSoulAura({ forever: true, grow: 0.6 });
           }
         }
       }
@@ -1329,7 +1329,7 @@ function update(dt, time) {
         cut.pendingBarrier = false;
         match.bossFrenzyBubble = true;
         players[1].addBonusHealth(3);
-        players[1].startSoulAura({ forever: true, grow: 0.9 });
+        players[1].startSoulAura({ forever: true, grow: 0.6 });
         if (match.domainAnim) { match.domainAnim.waiting = false; match.domainAnim.age = 0; }
       }
       // Restore the Scythe's grip angle.
