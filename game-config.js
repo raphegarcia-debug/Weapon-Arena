@@ -950,7 +950,7 @@ const GAME_CONFIG = {
       // drained, and popping out bursts 5 damage in a short range.
       puddle: {
         duration: 1, speedBonus: 0.15,
-        bossCooldown: 2.5, playerCooldown: 2.5, bossColor: "#8a3aff",
+        bossCooldown: 4.5, playerCooldown: 4.5, bossColor: "#8a3aff",
         soulDrainRadius: 0.7, popDamage: 5, popRange: 1.6
       },
       ability: {
