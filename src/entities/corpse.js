@@ -30,7 +30,8 @@ export function createCorpseSystem(scene) {
 
   // look: the loser's resolved cosmetic look, so the corpse matches the avatar.
   // outlineColor: marker color when both fighters look the same, else null.
-  function spawn(x, z, look, outlineColor = null) {
+  // scale: the fighter's size (bosses are bigger than players).
+  function spawn(x, z, look, outlineColor = null, scale = 1) {
     const node = new THREE.Group();
     node.position.set(x, 0, z);
 
@@ -38,6 +39,8 @@ export function createCorpseSystem(scene) {
     const character = buildCharacter(look);
     character.group.rotation.x = -Math.PI / 2;
     character.group.position.y = 0.16;
+    // Bosses are scaled up: their corpse matches.
+    character.group.scale.setScalar(scale);
     node.add(character.group);
     if (outlineColor) addOutline(character.group, outlineColor);
 

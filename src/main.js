@@ -761,7 +761,8 @@ function handleBossDeath(bossPlayer) {
 
   // The corpse on the floor, with its blood (the corpse system draws the puddle).
   const sameSkin = players[0].getLook().skin === bossPlayer.getLook().skin;
-  corpses.spawn(pos.x, pos.z, bossPlayer.getLook(), sameSkin ? GAME_CONFIG.customization.playerMarker.p2 : null);
+  // The corpse matches the boss's size.
+  corpses.spawn(pos.x, pos.z, bossPlayer.getLook(), sameSkin ? GAME_CONFIG.customization.playerMarker.p2 : null, bossPlayer.root.scale.x || 1);
   // The KO'd model would lie next to the corpse: hide it (that caused two bodies).
   bossPlayer.root.visible = false;
 
@@ -1061,6 +1062,27 @@ function update(dt, time) {
       domain.material.opacity = (1 - t) * 0.7;
       if (t >= 1) domain.visible = false;
     }
+    // Reaper's cutscene stage 1: he breaks free of anything holding him -
+    // chains, the whip's tangle or hard ice - without hurting himself.
+    if (cut.bossId === 'soulRipper' && !cut.cleansed && elapsed >= 0.2) {
+      cut.cleansed = true;
+      bossPlayer.clearControl();
+      if (bossPlayer.meltHardIce) bossPlayer.meltHardIce();
+      bossPlayer.clearBuff('tangleGuard');
+      for (const wrap of wraps) {
+        if (wrap.target !== bossPlayer) continue;
+        wrap.target.root.remove(wrap.mesh);
+        wrap.timeLeft = 0;
+      }
+      for (const coil of tangleCoils) {
+        if (coil.target !== bossPlayer) continue;
+        coil.target.root.remove(coil.mesh);
+        coil.timeLeft = 0;
+      }
+      // A purple burst as it all flies off him.
+      bursts.spawn(bossPlayer.root.position.x, bossPlayer.root.position.z, 0x8a3aff);
+    }
+
     // Reel the opponent toward the boss along the chain (not when held still).
     if (cut.pullFrom && !cut.held && elapsed < cut.duration / 2) {
       const k = Math.min(1, elapsed / (cut.duration / 2));
@@ -1204,6 +1226,7 @@ function update(dt, time) {
           // domain, then the Scythe is stomped down.
           if (match.bossId === 'soulRipper') {
             const cut = match.cutscene;
+            cut.cleansed = false; // he breaks free first
             const bossPos = bossPlayer.root.position;
             const playerPos = players[0].root.position;
             const dx = playerPos.x - bossPos.x;

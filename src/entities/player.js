@@ -1714,6 +1714,15 @@ export function createPlayer(index, spawn, input) {
     return (buffs.get('hardIce') || 0) > 0;
   }
 
+  // The fighter breaks the ice off himself: no damage, no stun.
+  function meltHardIce() {
+    if (!isHardIced()) return false;
+    buffs.delete('hardIce');
+    hardIceSnapshot = null;
+    if (effects.control.type === 'frozen') effects.control = { type: null, timer: 0 };
+    return true;
+  }
+
   function breakHardIce() {
     if (!isHardIced()) return;
     buffs.delete('hardIce');
@@ -2077,6 +2086,7 @@ export function createPlayer(index, spawn, input) {
     setAttackSpeedMultiplier,
     applyHardIce,
     isHardIced,
+    meltHardIce,
     setDodgeCooldownTime,
     setPuddleColor,
     applyResistances,
