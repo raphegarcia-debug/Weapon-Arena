@@ -420,9 +420,14 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
         const handWeapon = player.getHandWeaponId(hand);
         const handWeaponStats = handWeapon ? GAME_CONFIG.weapons[handWeapon] : null;
         const isRangedHand = handWeaponStats && handWeaponStats.category !== 'melee';
+        // The cannon's reload is its own cooldown - not the longer Chain
+        // Shot ability cooldown that also runs on that hand.
+        const reloadCd = handWeapon === 'cannon' && player.getCooldownFor
+          ? player.getCooldownFor(hand, 'cannonReload')
+          : isRangedHand ? cooldown : 0;
         const attackCd = Math.max(
           player.getAttackCooldown ? player.getAttackCooldown(hand) : 0,
-          isRangedHand ? cooldown : 0
+          reloadCd
         );
         const ammoWait = ammo.refillEvery > 0 && ammo.value < ammo.max ? ammo.refillEvery - ammo.timer : 0;
         const reload = attackCd > 0 ? `${attackCd.toFixed(1)}s` : ammoWait > 0 ? `${ammoWait.toFixed(1)}s` : 'ready';
