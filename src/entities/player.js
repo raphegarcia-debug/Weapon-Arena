@@ -99,6 +99,8 @@ export function createPlayer(index, spawn, input) {
   const combo = { count: 0, timer: 0 };
   // Reach multiplier (Bob's Hunting phase extends his range).
   let rangeMultiplier = 1;
+  // Supplies the warned/active hazard circles (set by main).
+  let hazardProvider = null;
 
   // Status effects and the push from knockback.
   let effects = createEffectState();
@@ -1273,11 +1275,28 @@ export function createPlayer(index, spawn, input) {
       return effectResult.popups;
     }
 
-    // Battle Fury auto-dodges an incoming melee hit.
+    // Battle Fury auto-dodges an incoming melee hit or a hazard.
     if ((buffs.get('furySlide') || 0) > 0 && slide.timeLeft <= 0 && dash.timeLeft <= 0 && dodgeCooldown <= 0) {
       const incoming = ['left', 'right'].some((hand) => opponent.getAttackInfo && opponent.getAttackInfo(hand));
       if (incoming) {
         startDodge(opponent);
+        return effectResult.popups;
+      }
+      // Warned or active hazards: slide away from the nearest one.
+      const dangers = hazardProvider ? hazardProvider() : [];
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (const zone of dangers) {
+        const dz = Math.hypot(root.position.x - zone.x, root.position.z - zone.z);
+        if (dz > zone.radius + 0.6 || dz >= nearestDistance) continue;
+        nearest = zone;
+        nearestDistance = dz;
+      }
+      if (nearest) {
+        const ax = root.position.x - nearest.x;
+        const az = root.position.z - nearest.z;
+        const al = Math.hypot(ax, az) || 1;
+        startDodge(opponent, { x: ax / al, z: az / al });
         return effectResult.popups;
       }
     }
@@ -2128,6 +2147,7 @@ export function createPlayer(index, spawn, input) {
     registerComboHit,
     resetCombo,
     getComboCount: () => combo.count,
+    setHazardProvider: (fn) => { hazardProvider = fn; },
     get rangeMultiplier() { return rangeMultiplier; },
     set rangeMultiplier(value) { rangeMultiplier = value; },
     getWeaponModel: (hand) => weaponModels[hand],

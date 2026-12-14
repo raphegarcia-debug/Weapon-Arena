@@ -577,6 +577,9 @@ function togglePause() {
 }
 
 function resetRound(bannerText) {
+  // The fighters can see the hazards (Battle Fury auto-dodges them).
+  players[0].setHazardProvider(() => hazards.getDangerZones());
+  players[1].setHazardProvider(() => hazards.getDangerZones());
   // A randomized map is re-picked every round (boss arenas are fixed).
   if (randomMap && match.mode !== 'boss') applyMap(resolveMap('random'));
   // A fighter who picked the RANDOM option gets new weapons every round.
