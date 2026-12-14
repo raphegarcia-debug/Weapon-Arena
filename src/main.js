@@ -994,6 +994,25 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault();
 });
 
+// The domain ring and the purple floor spread from the stomp to the wall.
+function updateDomainAnim(dt) {
+  if (!match.domainAnim) return;
+  const anim = match.domainAnim;
+  if (!anim.waiting) anim.age += dt;
+  const t = Math.min(1, anim.age / 0.6);
+  const barrier = players[1].getBarrier ? players[1].getBarrier() : null;
+  const wallRadius = barrier ? barrier.radius : 8.75;
+  anim.ring.scale.setScalar(1 + t * (wallRadius / 1.15 - 1));
+  anim.ring.material.opacity = (1 - t) * 0.8;
+  anim.stain.scale.setScalar(1 + t * (wallRadius - 1));
+  anim.stain.material.opacity = 0.7 - t * 0.25;
+  if (t >= 1) {
+    scene.remove(anim.ring);
+    anim.ring.material.dispose();
+    match.domainAnim = null;
+  }
+}
+
 // ------------------------------------------------------------
 // Frame update
 // ------------------------------------------------------------
@@ -1092,6 +1111,9 @@ function update(dt, time) {
     }
     // The domain expansion itself runs in the normal update (match.domainAnim),
     // so it always plays from the stomp - even after the cutscene ends.
+    // The expansion runs during the cutscene too (the normal update is skipped).
+    updateDomainAnim(dt);
+
     // Purple souls drift up out of the ground and fade.
     if (cut.fx && cut.fx.souls) {
       for (const soul of cut.fx.souls) {
@@ -1751,22 +1773,7 @@ function update(dt, time) {
   }
 
   // The Reaper's domain grows from the stomp until it reaches the barrier.
-  if (match.domainAnim) {
-    const anim = match.domainAnim;
-    if (!anim.waiting) anim.age += dt;
-    const t = Math.min(1, anim.age / 0.9);
-    const barrier = players[1].getBarrier ? players[1].getBarrier() : null;
-    const wallRadius = barrier ? barrier.radius : 8.75;
-    anim.ring.scale.setScalar(1 + t * (wallRadius / 1.15 - 1));
-    anim.ring.material.opacity = (1 - t) * 0.8;
-    anim.stain.scale.setScalar(1 + t * (wallRadius - 1));
-    anim.stain.material.opacity = 0.7 - t * 0.25;
-    if (t >= 1) {
-      scene.remove(anim.ring);
-      anim.ring.material.dispose();
-      match.domainAnim = null;
-    }
-  }
+  updateDomainAnim(dt);
 
   // Round end conditions.
   if (match.state === 'fight') {
