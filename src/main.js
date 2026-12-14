@@ -1239,7 +1239,7 @@ function update(dt, time) {
 
         // The butt has landed: the domain and the floor expand from exactly
         // that spot, at that moment, and the bubble grows with them.
-        if (t >= 1 && !cut.impactDone) {
+        if (t >= 0.95 && !cut.impactDone) {
           cut.impactDone = true;
           bossPlayer.root.updateMatrixWorld(true);
           const pivotPos = new THREE.Vector3();
@@ -1300,6 +1300,16 @@ function update(dt, time) {
     }
 
     if (cut.time === 0) {
+      // Safety: if the slam never finished (very short cutscene), the impact
+      // still happens at the boss's feet.
+      if (!cut.impactDone && cut.pendingBarrier) {
+        cut.impactDone = true;
+        cut.pendingBarrier = false;
+        match.bossFrenzyBubble = true;
+        players[1].addBonusHealth(3);
+        players[1].startSoulAura({ forever: true, grow: 0.9 });
+        if (match.domainAnim) { match.domainAnim.waiting = false; match.domainAnim.age = 0; }
+      }
       // Restore the Scythe's grip angle.
       if (cut.pivotRest !== undefined) {
         const pivot = bossPlayer.getWeaponPivot ? bossPlayer.getWeaponPivot('right') : null;
@@ -1652,23 +1662,30 @@ function update(dt, time) {
     match.handTimer -= dt;
     if (barrier && match.handTimer <= 0) {
       match.handTimer = 5;
-      // Thirty hands rise every 5 s, and the previous thirty vanish.
+      // Fifty hands rise every 5 s, and the previous fifty vanish.
       for (const old of match.domainHands) {
         scene.remove(old.hand);
         scene.remove(old.warn);
       }
       match.domainHands.length = 0;
-      // Evenly spread but random, queued from the closest to the farthest so
+      // Evenly spread: three rings of hands (inner, middle, outer) at evenly
+      // spaced angles with a little random wobble, queued nearest first so
       // they rise in a wave from the boss outward.
       match.handQueue = [];
-      for (let i = 0; i < 30; i += 1) {
-        const angle = (i / 30) * Math.PI * 2 + Math.random() * 0.35;
-        const radius = 0.5 + Math.random() * (wallRadius * 0.7 - 0.5);
-        match.handQueue.push({
-          x: match.domainCenter.x + Math.cos(angle) * radius,
-          z: match.domainCenter.z + Math.sin(angle) * radius,
-          radius,
-        });
+      const rings = 3;
+      const handTotal = 50;
+      const perRing = Math.floor(handTotal / rings);
+      for (let ring = 1; ring <= rings; ring += 1) {
+        const radius = (ring / rings) * wallRadius * 0.8;
+        const count = ring === rings ? handTotal - perRing * (rings - 1) : perRing;
+        for (let i = 0; i < count; i += 1) {
+          const angle = (i / count) * Math.PI * 2 + ring * 0.45 + Math.random() * 0.18;
+          match.handQueue.push({
+            x: match.domainCenter.x + Math.cos(angle) * radius,
+            z: match.domainCenter.z + Math.sin(angle) * radius,
+            radius,
+          });
+        }
       }
       match.handQueue.sort((a, b) => a.radius - b.radius);
     }
