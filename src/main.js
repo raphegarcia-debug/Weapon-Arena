@@ -1124,25 +1124,32 @@ function update(dt, time) {
       players[1].startSoulAura({ forever: true });
     };
 
-    // The Reaper's stomp is animated: the Scythe is raised, then slammed down.
+    // The Reaper's stomp is animated: the Scythe is raised with BOTH hands,
+    // then the BOTTOM of the shaft is slammed onto the floor.
     if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
-      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.45));
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.5));
       const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
+      const raise = Math.min(1, t / 0.4);
+      const slam = Math.max(0, (t - 0.4) / 0.6);
       if (rig) {
-        const raise = Math.min(1, t / 0.35);
-        const slam = Math.max(0, (t - 0.35) / 0.65);
-        // Overhead -> ground.
-        const x = raise * -2.2 + slam * 2.9;
-        rig.shoulders.right.rotation.set(-0.4 + x, 0, 0.15);
-        rig.elbows.right.rotation.x = -0.4 + slam * 0.3;
-        rig.shoulders.left.rotation.set(-0.4 + x * 0.8, 0, -0.3);
-        rig.elbows.left.rotation.x = -0.4 + slam * 0.3;
+        // Both hands grip it: overhead, then down hard.
+        const shoulderX = -0.5 - raise * 2.0 + slam * 3.1;
+        rig.shoulders.right.rotation.set(shoulderX, 0, 0.15);
+        rig.elbows.right.rotation.x = -0.5 + slam * 0.5;
+        rig.shoulders.left.rotation.set(shoulderX * 0.9, 0, -0.25);
+        rig.elbows.left.rotation.x = -0.5 + slam * 0.5;
+        // Knees bend with the impact.
+        rig.legs.left.rotation.x = -slam * 0.25;
+        rig.legs.right.rotation.x = -slam * 0.25;
+        rig.knees.left.rotation.x = slam * 0.4;
+        rig.knees.right.rotation.x = slam * 0.4;
       }
-      // Tip the shaft down so its end really hits the floor on the slam.
+      // Turn the shaft so its BUTT end (behind the grip) points at the floor -
+      // not the blade.
       const pivot = bossPlayer.getWeaponPivot ? bossPlayer.getWeaponPivot('right') : null;
       if (pivot) {
         if (cut.pivotRest === undefined) cut.pivotRest = pivot.rotation.x;
-        pivot.rotation.x = cut.pivotRest + slam * 1.2;
+        pivot.rotation.x = cut.pivotRest - slam * 2.6;
       }
     }
 
