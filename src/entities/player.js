@@ -687,6 +687,28 @@ export function createPlayer(index, spawn, input) {
     return Math.min(bash.maxTurnPenalty, dash.turns * bash.turnPenalty);
   }
 
+  // End a puddle (or slide) early with the splash + hop, used when a
+  // cutscene starts while the fighter is melted.
+  function cancelSlide() {
+    if (slide.timeLeft <= 0) return false;
+    const wasPuddle = slide.puddle;
+    slide.puddle = false;
+    slide.timeLeft = 0;
+    figure.rotation.x = 0;
+    figure.position.y = 0;
+    figure.scale.y = 1;
+    puddleMesh.visible = false;
+    if (wasPuddle) {
+      splashTime = 0.35;
+      splashMesh.visible = true;
+      splashMesh.material.color.set(slide.color);
+      splashMesh.material.opacity = 0.8;
+      splashMesh.scale.setScalar(1);
+      popHop.timeLeft = popHop.duration;
+    }
+    return true;
+  }
+
   // ---- Broom flight --------------------------------------
   function hasBroomCombo() {
     // Only the wand + potion combo lets a fighter fly.
@@ -2133,6 +2155,7 @@ export function createPlayer(index, spawn, input) {
     getDodgeCooldown: () => dodgeCooldown,
     startBroomFlight,
     isFlying,
+    cancelSlide,
     castStormBolt,
     getBroomCooldown: () => broomCooldown,
     getDashTurnPenalty,

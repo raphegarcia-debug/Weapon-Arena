@@ -1227,6 +1227,8 @@ function update(dt, time) {
           if (match.bossId === 'soulRipper') {
             const cut = match.cutscene;
             cut.cleansed = false; // he breaks free first
+            // If he is melted into a puddle, he jumps out before the sequence.
+            if (bossPlayer.isPuddle && bossPlayer.isPuddle()) bossPlayer.cancelSlide();
             const bossPos = bossPlayer.root.position;
             const playerPos = players[0].root.position;
             const dx = playerPos.x - bossPos.x;
