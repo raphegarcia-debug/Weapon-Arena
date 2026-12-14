@@ -1873,7 +1873,11 @@ export function createPlayer(index, spawn, input) {
     if (auraMesh.parent === root) auraMesh.position.set(0, 0.9, 0); // no scene (tests)
     else auraMesh.position.set(center.x, 0.9, center.z);
     auraMesh.rotation.y += dt * 1.5;
-    auraMesh.material.opacity = (barrier ? 0.14 : 0.08) + Math.abs(Math.sin(auraPhase)) * 0.06;
+    // While it swells from nothing it glows brightly, then settles down.
+    const growFraction = auraGrow ? Math.max(0.02, 1 - auraGrow.remaining / auraGrow.duration) : 1;
+    auraMesh.material.opacity = auraGrow
+      ? 0.14 + 0.4 * (1 - growFraction)
+      : (barrier ? 0.14 : 0.08) + Math.abs(Math.sin(auraPhase)) * 0.06;
 
     if (barrier) {
       // Nobody can walk out of the barrier.
