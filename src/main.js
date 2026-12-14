@@ -1113,6 +1113,8 @@ function update(dt, time) {
     // so it always plays from the stomp - even after the cutscene ends.
     // The expansion runs during the cutscene too (the normal update is skipped).
     updateDomainAnim(dt);
+    // The bubble's growth is animated here as well: player updates are paused.
+    if (players[1].tickAuraVisual) players[1].tickAuraVisual(dt);
 
     // Purple souls drift up out of the ground and fade.
     if (cut.fx && cut.fx.souls) {
@@ -1277,7 +1279,7 @@ function update(dt, time) {
             cut.pendingBarrier = false;
             match.bossFrenzyBubble = true;
             players[1].addBonusHealth(3);
-            players[1].startSoulAura({ forever: true, grow: 0.6 });
+            players[1].startSoulAura({ forever: true, grow: 0.6, anchor: butt });
           }
         }
       }
@@ -1330,7 +1332,7 @@ function update(dt, time) {
         cut.pendingBarrier = false;
         match.bossFrenzyBubble = true;
         players[1].addBonusHealth(3);
-        players[1].startSoulAura({ forever: true, grow: 0.6 });
+        players[1].startSoulAura({ forever: true, grow: 0.6, anchor: butt });
         if (match.domainAnim) { match.domainAnim.waiting = false; match.domainAnim.age = 0; }
       }
       // Restore the Scythe's grip angle.

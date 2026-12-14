@@ -1825,13 +1825,35 @@ export function createPlayer(index, spawn, input) {
     auraBarrier = Boolean(hold.barrier) && activated >= hold.barrier.minBonusHealth;
     const growth = auraBarrier ? hold.barrier.sizePerBonusHealth : hold.sizePerBonusHealth;
     auraRadius = hold.radius * (1 + growth * activated);
-    auraAnchor = { x: root.position.x, z: root.position.z };
+    // The bubble can be anchored elsewhere (the Scythe's impact spot).
+    auraAnchor = options.anchor
+      ? { x: options.anchor.x, z: options.anchor.z }
+      : { x: root.position.x, z: root.position.z };
 
     // The bonus health converts into a timer: 3 gives 10 s, more keeps
     // increasing at the same rate, and it never goes under 5 s.
     const ratio = activated / duration.fullAt;
     buffs.set('soulAura', auraForever ? Infinity : duration.min + ratio * (duration.max - duration.min));
     if (!auraForever) bonusHealth = 0;
+  }
+
+  // Grow the bubble while the world is paused (a cutscene). The normal
+  // per-frame aura tick does this too, but it doesn't run then.
+  function tickAuraVisual(dt) {
+    if ((buffs.get('soulAura') || 0) <= 0) {
+      if (auraMesh.visible) auraMesh.visible = false;
+      return;
+    }
+    if (!auraGrow) return;
+    const hold = GAME_CONFIG.weapons.scythe.hold;
+    const radius = auraRadius || hold.radius;
+    const fraction = Math.max(0.02, 1 - auraGrow.remaining / auraGrow.duration);
+    auraGrow.remaining = Math.max(0, auraGrow.remaining - dt);
+    const center = auraAnchor || { x: root.position.x, z: root.position.z };
+    auraMesh.visible = true;
+    auraMesh.scale.setScalar(radius * fraction);
+    auraMesh.material.opacity = 0.14 + 0.4 * (1 - fraction);
+    if (auraMesh.parent && auraMesh.parent !== root) auraMesh.position.set(center.x, 0.9, center.z);
   }
 
   // The bubble's shape, for projectiles that bounce off it like a wall.
@@ -2153,6 +2175,7 @@ export function createPlayer(index, spawn, input) {
     addBonusHealth,
     spendBonusHealth,
     startSoulAura,
+    tickAuraVisual,
     getBarrier,
     getBonusHealth: () => bonusHealth,
     applyKnockback,
