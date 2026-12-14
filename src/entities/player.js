@@ -2072,6 +2072,7 @@ export function createPlayer(index, spawn, input) {
     get rangeMultiplier() { return rangeMultiplier; },
     set rangeMultiplier(value) { rangeMultiplier = value; },
     getWeaponModel: (hand) => weaponModels[hand],
+    getWeaponPivot: (hand) => weaponPivots[hand],
     getWeaponName: (hand) => weaponNames[hand],
     getHandWeaponId: (hand) => weaponIds[hand],
     getPotionKind: (hand) => potionKinds[hand],

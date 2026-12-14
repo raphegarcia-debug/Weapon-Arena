@@ -1138,6 +1138,12 @@ function update(dt, time) {
         rig.shoulders.left.rotation.set(-0.4 + x * 0.8, 0, -0.3);
         rig.elbows.left.rotation.x = -0.4 + slam * 0.3;
       }
+      // Tip the shaft down so its end really hits the floor on the slam.
+      const pivot = bossPlayer.getWeaponPivot ? bossPlayer.getWeaponPivot('right') : null;
+      if (pivot) {
+        if (cut.pivotRest === undefined) cut.pivotRest = pivot.rotation.x;
+        pivot.rotation.x = cut.pivotRest + slam * 1.2;
+      }
     }
 
     if (!cut.done && cut.time <= cut.duration / 2) {
@@ -1179,6 +1185,11 @@ function update(dt, time) {
     }
 
     if (cut.time === 0) {
+      // Restore the Scythe's grip angle.
+      if (cut.pivotRest !== undefined) {
+        const pivot = bossPlayer.getWeaponPivot ? bossPlayer.getWeaponPivot('right') : null;
+        if (pivot) pivot.rotation.x = cut.pivotRest;
+      }
       // Clean up the cutscene visuals.
       if (cut.fx) {
         if (cut.fx.chains) for (const chain of cut.fx.chains) scene.remove(chain);

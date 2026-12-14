@@ -415,8 +415,15 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
         const ammo = player.getAmmoState(hand);
         const ammoText = ammo.value === Infinity ? '' : ` x${ammo.value}`;
 
-        // Reloading: the attack cooldown (cannon) or the ammo refill (snowball).
-        const attackCd = player.getAttackCooldown ? player.getAttackCooldown(hand) : 0;
+        // Reloading: the hand's real cooldown (the cannon's reload is a named
+        // cooldown that starts after the shot), or the ammo refill (snowball).
+        const handWeapon = player.getHandWeaponId(hand);
+        const handWeaponStats = handWeapon ? GAME_CONFIG.weapons[handWeapon] : null;
+        const isRangedHand = handWeaponStats && handWeaponStats.category !== 'melee';
+        const attackCd = Math.max(
+          player.getAttackCooldown ? player.getAttackCooldown(hand) : 0,
+          isRangedHand ? cooldown : 0
+        );
         const ammoWait = ammo.refillEvery > 0 && ammo.value < ammo.max ? ammo.refillEvery - ammo.timer : 0;
         const reload = attackCd > 0 ? `${attackCd.toFixed(1)}s` : ammoWait > 0 ? `${ammoWait.toFixed(1)}s` : 'ready';
         const weaponLabel = `${weaponName}${ammoText}`;
