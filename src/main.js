@@ -614,8 +614,9 @@ function resetRound(bannerText) {
     // Slide tuning: the boss's puddle is purple and cools down in 4 s; the
     // player's slides in 3.5 s.
     const puddle = GAME_CONFIG.weapons.scythe.puddle;
-    players[0].setDodgeCooldownTime(puddle.playerCooldown);
-    players[1].setDodgeCooldownTime(puddle.bossCooldown);
+    // The slide keeps its normal cooldown; only the puddle is longer.
+    players[0].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
+    players[1].setDodgeCooldownTime(GAME_CONFIG.global.dodge.cooldown);
     players[1].setPuddleColor(puddle.bossColor);
     loadouts[1] = boss.loadout || { left: null, right: 'scythe' };
     players[1].setLoadout(loadouts[1]);
@@ -1635,11 +1636,14 @@ function update(dt, time) {
         scene.remove(old.warn);
       }
       match.domainHands.length = 0;
-      match.handsToSummon = 15;
+      match.handsToSummon = 30;
+      match.handsBatch = 30;
     }
     if (barrier && match.handsToSummon > 0) {
       match.handsToSummon -= 1;
-      const angle = Math.random() * Math.PI * 2;
+      // Evenly spread around the domain, with a random wobble.
+      const handIndex = (match.handsBatch || 30) - match.handsToSummon;
+      const angle = (handIndex / (match.handsBatch || 30)) * Math.PI * 2 + Math.random() * 0.35;
       const radius = Math.random() * wallRadius * 0.7;
       const x = match.domainCenter.x + Math.cos(angle) * radius;
       const z = match.domainCenter.z + Math.sin(angle) * radius;

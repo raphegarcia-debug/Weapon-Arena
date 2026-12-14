@@ -816,7 +816,8 @@ export function createPlayer(index, spawn, input) {
     // The boss's puddle is purple, the player's is their outline color.
     slide.color = puddleColorOverride || look.weaponColor;
     slide.timeLeft = slide.duration;
-    dodgeCooldown = dodgeCooldownTime * potionCooldownScale();
+    // Only the Scythe puddle has the longer cooldown; a normal slide keeps its own.
+    dodgeCooldown = (puddle ? GAME_CONFIG.weapons.scythe.puddle.playerCooldown : dodgeCooldownTime) * potionCooldownScale();
     return true;
   }
 
