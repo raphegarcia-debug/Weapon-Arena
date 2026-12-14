@@ -1630,23 +1630,30 @@ function update(dt, time) {
     match.handTimer -= dt;
     if (barrier && match.handTimer <= 0) {
       match.handTimer = 5;
-      // Fifteen hands rise every 5 s, and the previous fifteen vanish.
+      // Thirty hands rise every 5 s, and the previous thirty vanish.
       for (const old of match.domainHands) {
         scene.remove(old.hand);
         scene.remove(old.warn);
       }
       match.domainHands.length = 0;
-      match.handsToSummon = 30;
-      match.handsBatch = 30;
+      // Evenly spread but random, queued from the closest to the farthest so
+      // they rise in a wave from the boss outward.
+      match.handQueue = [];
+      for (let i = 0; i < 30; i += 1) {
+        const angle = (i / 30) * Math.PI * 2 + Math.random() * 0.35;
+        const radius = 0.5 + Math.random() * (wallRadius * 0.7 - 0.5);
+        match.handQueue.push({
+          x: match.domainCenter.x + Math.cos(angle) * radius,
+          z: match.domainCenter.z + Math.sin(angle) * radius,
+          radius,
+        });
+      }
+      match.handQueue.sort((a, b) => a.radius - b.radius);
     }
-    if (barrier && match.handsToSummon > 0) {
-      match.handsToSummon -= 1;
-      // Evenly spread around the domain, with a random wobble.
-      const handIndex = (match.handsBatch || 30) - match.handsToSummon;
-      const angle = (handIndex / (match.handsBatch || 30)) * Math.PI * 2 + Math.random() * 0.35;
-      const radius = Math.random() * wallRadius * 0.7;
-      const x = match.domainCenter.x + Math.cos(angle) * radius;
-      const z = match.domainCenter.z + Math.sin(angle) * radius;
+    if (barrier && match.handQueue && match.handQueue.length) {
+      const spot = match.handQueue.shift();
+      const x = spot.x;
+      const z = spot.z;
 
       // A warning ring shows where the hand will surface.
       const warn = new THREE.Mesh(
@@ -1684,11 +1691,12 @@ function update(dt, time) {
           domainHand.stage = 'grab';
           domainHand.time = 0;
           // Grabs whoever is standing on it for 0.25 s.
+          // Grabbed for 0.5 s: you can't move, but you can still attack.
           if (Math.hypot(players[0].root.position.x - domainHand.x, players[0].root.position.z - domainHand.z) < 0.9) {
-            players[0].applyControl('flinch', 0.25);
+            players[0].applyControl('rooted', 0.5);
           }
         }
-      } else if (domainHand.stage === 'grab' && domainHand.time >= 0.25) {
+      } else if (domainHand.stage === 'grab' && domainHand.time >= 0.5) {
         // It breaks off: sink and fade.
         domainHand.stage = 'break';
         domainHand.time = 0;
