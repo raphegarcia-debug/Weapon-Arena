@@ -1592,6 +1592,9 @@ export const WEAPONS = {
       ctx.player.setBuff('furyCharging', fury.chargeTime);
       ctx.schedule(() => {
         ctx.player.setBuff('fistFury', fury.duration);
+        // The ability (not Bob's frenzy passive) also halves the slide
+        // cooldown and auto-dodges incoming hits.
+        ctx.player.setBuff('furySlide', fury.duration);
         ctx.schedule(() => ctx.player.setCooldown(ctx.hand, fury.cooldown, 'fury'), fury.duration);
 
         // The activation stomp cracks the floor and launches anyone nearby.

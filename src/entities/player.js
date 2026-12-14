@@ -817,7 +817,9 @@ export function createPlayer(index, spawn, input) {
     slide.color = puddleColorOverride || look.weaponColor;
     slide.timeLeft = slide.duration;
     // Only the Scythe puddle has the longer cooldown; a normal slide keeps its own.
-    dodgeCooldown = (puddle ? GAME_CONFIG.weapons.scythe.puddle.playerCooldown : dodgeCooldownTime) * potionCooldownScale();
+    // Battle Fury halves the slide cooldown (Bob's frenzy passive doesn't).
+    const furySlide = (buffs.get('furySlide') || 0) > 0 ? 0.5 : 1;
+    dodgeCooldown = (puddle ? GAME_CONFIG.weapons.scythe.puddle.playerCooldown : dodgeCooldownTime) * potionCooldownScale() * furySlide;
     return true;
   }
 
@@ -1269,6 +1271,15 @@ export function createPlayer(index, spawn, input) {
         setBuff('slideBoost', DODGE.postSlideBoostTime);
       }
       return effectResult.popups;
+    }
+
+    // Battle Fury auto-dodges an incoming melee hit.
+    if ((buffs.get('furySlide') || 0) > 0 && slide.timeLeft <= 0 && dash.timeLeft <= 0 && dodgeCooldown <= 0) {
+      const incoming = ['left', 'right'].some((hand) => opponent.getAttackInfo && opponent.getAttackInfo(hand));
+      if (incoming) {
+        startDodge(opponent);
+        return effectResult.popups;
+      }
     }
 
     // --- Movement (blocked or slowed by status effects) ------

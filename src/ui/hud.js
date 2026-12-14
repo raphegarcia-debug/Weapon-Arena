@@ -229,7 +229,15 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     if (onMaps) onMaps();
   });
 
-  actions.append(button, changeButton, customizeButton, mapButton);
+  const modeButton = document.createElement('button');
+  modeButton.type = 'button';
+  modeButton.className = 'results-button is-secondary';
+  modeButton.textContent = 'CHANGE MODE';
+  modeButton.addEventListener('click', () => {
+    if (onModes) onModes();
+  });
+
+  actions.append(button, changeButton, customizeButton, mapButton, modeButton);
   card.append(kicker, title, actions);
   results.appendChild(card);
   document.body.appendChild(results);
