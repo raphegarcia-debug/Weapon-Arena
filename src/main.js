@@ -633,6 +633,14 @@ function resetRound(bannerText) {
     match.bossPhase = 1;
     match.bossDeathHandled = false;
     // The Reaper's domain floor and its hands don't survive a round.
+    if (match.domainAnim) {
+      scene.remove(match.domainAnim.ring);
+      match.domainAnim = null;
+    }
+    if (match.domainAnim) {
+      scene.remove(match.domainAnim.ring);
+      match.domainAnim = null;
+    }
     if (match.bossDomainStain) {
       scene.remove(match.bossDomainStain);
       match.bossDomainStain.material.dispose();
@@ -1081,26 +1089,8 @@ function update(dt, time) {
         });
       });
     }
-    // The expanding purple domain after the stomp.
-    if (cut.fx && cut.fx.domain) {
-      const domain = cut.fx.domain;
-      domain.userData.age += dt;
-      const t = Math.min(1, domain.userData.age / 0.9); // slow, matching the stomp
-      // The domain wall is the barrier's radius: both the ring and the dark
-      // floor stop exactly at it.
-      const barrier = bossPlayer.getBarrier ? bossPlayer.getBarrier() : null;
-      const wallRadius = barrier ? barrier.radius : 8.75;
-      const ringOuter = 1.15; // RingGeometry(0.8, 1.15)
-      domain.scale.setScalar(1 + t * (wallRadius / ringOuter - 1));
-      domain.material.opacity = (1 - t) * 0.7;
-      if (t >= 1) domain.visible = false;
-
-      // The dark purple stain spreads with the ring, up to the domain wall.
-      if (cut.fx.stain) {
-        cut.fx.stain.scale.setScalar(1 + t * (wallRadius - 1));
-        cut.fx.stain.material.opacity = 0.55 * (1 - t * 0.4);
-      }
-    }
+    // The domain expansion itself runs in the normal update (match.domainAnim),
+    // so it always plays from the stomp - even after the cutscene ends.
     // Purple souls drift up out of the ground and fade.
     if (cut.fx && cut.fx.souls) {
       for (const soul of cut.fx.souls) {
@@ -1166,7 +1156,7 @@ function update(dt, time) {
 
         const stain = new THREE.Mesh(
           new THREE.CircleGeometry(1, 32),
-          new THREE.MeshBasicMaterial({ color: 0x2a1240, transparent: true, opacity: 0.55, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: 0x4a1a70, transparent: true, opacity: 0.7, depthWrite: false })
         );
         stain.rotation.x = -Math.PI / 2;
         stain.position.set(bossPos.x, 0.03, bossPos.z);
@@ -1175,6 +1165,8 @@ function update(dt, time) {
         // The floor stays after the cutscene (removed at round reset).
         match.bossDomainStain = stain;
         match.domainCenter = { x: bossPos.x, z: bossPos.z };
+        // The expansion runs in the normal update so it always completes.
+        match.domainAnim = { age: 0, ring: domain, stain };
 
         cut.fx.souls = [];
         for (let i = 0; i < 10; i += 1) {
@@ -1636,7 +1628,17 @@ function update(dt, time) {
     const wallRadius = barrier ? barrier.radius : 8.75;
     match.handTimer -= dt;
     if (barrier && match.handTimer <= 0) {
-      match.handTimer = 1.8;
+      match.handTimer = 5;
+      // Fifteen hands rise every 5 s, and the previous fifteen vanish.
+      for (const old of match.domainHands) {
+        scene.remove(old.hand);
+        scene.remove(old.warn);
+      }
+      match.domainHands.length = 0;
+      match.handsToSummon = 15;
+    }
+    if (barrier && match.handsToSummon > 0) {
+      match.handsToSummon -= 1;
       const angle = Math.random() * Math.PI * 2;
       const radius = Math.random() * wallRadius * 0.7;
       const x = match.domainCenter.x + Math.cos(angle) * radius;
@@ -1694,6 +1696,24 @@ function update(dt, time) {
           match.domainHands.splice(i, 1);
         }
       }
+    }
+  }
+
+  // The Reaper's domain grows from the stomp until it reaches the barrier.
+  if (match.domainAnim) {
+    const anim = match.domainAnim;
+    anim.age += dt;
+    const t = Math.min(1, anim.age / 0.9);
+    const barrier = players[1].getBarrier ? players[1].getBarrier() : null;
+    const wallRadius = barrier ? barrier.radius : 8.75;
+    anim.ring.scale.setScalar(1 + t * (wallRadius / 1.15 - 1));
+    anim.ring.material.opacity = (1 - t) * 0.8;
+    anim.stain.scale.setScalar(1 + t * (wallRadius - 1));
+    anim.stain.material.opacity = 0.7 - t * 0.25;
+    if (t >= 1) {
+      scene.remove(anim.ring);
+      anim.ring.material.dispose();
+      match.domainAnim = null;
     }
   }
 
