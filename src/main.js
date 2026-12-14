@@ -1066,14 +1066,19 @@ function update(dt, time) {
     if (cut.fx && cut.fx.domain) {
       const domain = cut.fx.domain;
       domain.userData.age += dt;
-      const t = Math.min(1, domain.userData.age / 0.7);
-      domain.scale.setScalar(1 + t * 7);
+      const t = Math.min(1, domain.userData.age / 0.9); // slow, matching the stomp
+      // The domain wall is the barrier's radius: both the ring and the dark
+      // floor stop exactly at it.
+      const barrier = bossPlayer.getBarrier ? bossPlayer.getBarrier() : null;
+      const wallRadius = barrier ? barrier.radius : 8.75;
+      const ringOuter = 1.15; // RingGeometry(0.8, 1.15)
+      domain.scale.setScalar(1 + t * (wallRadius / ringOuter - 1));
       domain.material.opacity = (1 - t) * 0.7;
       if (t >= 1) domain.visible = false;
 
-      // The dark purple stain spreads with the ring.
+      // The dark purple stain spreads with the ring, up to the domain wall.
       if (cut.fx.stain) {
-        cut.fx.stain.scale.setScalar(1 + t * 7);
+        cut.fx.stain.scale.setScalar(1 + t * (wallRadius - 1));
         cut.fx.stain.material.opacity = 0.55 * (1 - t * 0.4);
       }
     }
@@ -1203,15 +1208,12 @@ function update(dt, time) {
         bossPlayer.root.updateMatrixWorld(true);
         const handQuat = new THREE.Quaternion();
         rig.hands.right.getWorldQuaternion(handQuat);
-        let bestAngle = 0;
-        let bestUp = -2;
-        for (let i = 0; i < 64; i += 1) {
-          const theta = (i / 64) * Math.PI * 2;
-          const dir = new THREE.Vector3(0, 0, 1)
-            .applyAxisAngle(new THREE.Vector3(1, 0, 0), theta)
-            .applyQuaternion(handQuat);
-          if (dir.y > bestUp) { bestUp = dir.y; bestAngle = theta; }
-        }
+        // Exact solve: with the hand's axes fixed, the shaft direction is
+        // -sin(theta) * handUp + cos(theta) * handForward. Pick theta so it
+        // points straight up (the butt then points perfectly straight down).
+        const handUp = new THREE.Vector3(0, 1, 0).applyQuaternion(handQuat);
+        const handForward = new THREE.Vector3(0, 0, 1).applyQuaternion(handQuat);
+        const bestAngle = Math.atan2(-handUp.y, handForward.y);
         pivot.rotation.x += (bestAngle - pivot.rotation.x) * easedSlam;
         const handWorld = new THREE.Vector3();
         rig.hands.right.getWorldPosition(handWorld);
