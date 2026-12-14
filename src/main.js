@@ -1070,6 +1070,21 @@ function update(dt, time) {
       domain.scale.setScalar(1 + t * 7);
       domain.material.opacity = (1 - t) * 0.7;
       if (t >= 1) domain.visible = false;
+
+      // The dark purple stain spreads with the ring.
+      if (cut.fx.stain) {
+        cut.fx.stain.scale.setScalar(1 + t * 7);
+        cut.fx.stain.material.opacity = 0.55 * (1 - t * 0.4);
+      }
+    }
+    // Purple souls drift up out of the ground and fade.
+    if (cut.fx && cut.fx.souls) {
+      for (const soul of cut.fx.souls) {
+        soul.userData.rise += dt;
+        soul.position.y = 0.05 + soul.userData.rise * 1.2;
+        soul.material.opacity = Math.max(0, 0.9 - soul.userData.rise * 0.8);
+        soul.rotation.y += dt * 4;
+      }
     }
     // Reaper's cutscene stage 1: he breaks free of anything holding him -
     // chains, the whip's tangle or hard ice - without hurting himself.
@@ -1112,7 +1127,8 @@ function update(dt, time) {
         rig.elbows.right.rotation.x = -0.15;
         rig.shoulders.left.rotation.set(0.5, 0, -0.3);
       }
-      // A purple domain expands from the stomp.
+      // A purple domain expands from the stomp, with a dark purple stain
+      // spreading under it and purple souls rising from the ground.
       if (cut.fx) {
         const domain = new THREE.Mesh(
           new THREE.RingGeometry(0.8, 1.15, 32),
@@ -1123,6 +1139,29 @@ function update(dt, time) {
         domain.userData.age = 0;
         scene.add(domain);
         cut.fx.domain = domain;
+
+        const stain = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 32),
+          new THREE.MeshBasicMaterial({ color: 0x2a1240, transparent: true, opacity: 0.55, depthWrite: false })
+        );
+        stain.rotation.x = -Math.PI / 2;
+        stain.position.set(bossPos.x, 0.03, bossPos.z);
+        scene.add(stain);
+        cut.fx.stain = stain;
+
+        cut.fx.souls = [];
+        for (let i = 0; i < 10; i += 1) {
+          const soul = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.12, 0),
+            new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.9, toneMapped: false })
+          );
+          const angle = Math.random() * Math.PI * 2;
+          const radius = Math.random() * 3;
+          soul.position.set(bossPos.x + Math.cos(angle) * radius, 0.05, bossPos.z + Math.sin(angle) * radius);
+          soul.userData.rise = Math.random() * 0.3;
+          scene.add(soul);
+          cut.fx.souls.push(soul);
+        }
       }
 
       // 5 damage + a slight push, then the bubble rises around his domain.
@@ -1137,7 +1176,7 @@ function update(dt, time) {
     // then the BOTTOM of the shaft is driven onto the floor, slow and steady.
     if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
       // Spread the motion over the whole remaining cutscene, eased.
-      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.7));
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.95));
       const raise = Math.min(1, t / 0.55);
       const slam = Math.max(0, (t - 0.55) / 0.45);
       const easedSlam = slam * slam * (3 - 2 * slam); // smooth in and out
@@ -1231,7 +1270,11 @@ function update(dt, time) {
       if (cut.fx) {
         if (cut.fx.chains) for (const chain of cut.fx.chains) scene.remove(chain);
         if (cut.fx.domain) scene.remove(cut.fx.domain);
+        if (cut.fx.stain) scene.remove(cut.fx.stain);
+        if (cut.fx.souls) for (const soul of cut.fx.souls) scene.remove(soul);
       }
+      // Back to the normal stance.
+      if (bossPlayer.setBodyOffset) bossPlayer.setBodyOffset(0);
       match.cutscene = null;
     }
     renderer.render(scene, camera);
@@ -1289,7 +1332,9 @@ function update(dt, time) {
           audio.cutscene();
           // Each boss flashes in its own color.
           flashScreen(match.bossId === 'witch' ? '#ffe066' : match.bossId === 'bob' ? '#ff8a4d' : '#8a3aff');
-          match.cutscene = { time: 1.4, duration: 1.4, bossId: match.bossId, done: false };
+          // The Reaper's is a little longer so his stomp reads slowly.
+          const cutLength = match.bossId === 'soulRipper' ? 2.0 : 1.4;
+          match.cutscene = { time: cutLength, duration: cutLength, bossId: match.bossId, done: false };
 
           // The Reaper's cutscene: a purple chain reels the opponent into his
           // domain, then the Scythe is stomped down.
