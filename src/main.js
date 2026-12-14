@@ -1024,7 +1024,16 @@ function update(dt, time) {
     // Purple chains: one grabs the opponent, one (if disarmed) reels the
     // scythe back.
     if (cut.fx && cut.fx.chains && cut.bossPos) {
-      const bossPos = cut.bossPos;
+      // The chain comes out of his pulling hand, not his body.
+      bossPlayer.root.updateMatrixWorld(true);
+      const handPos = bossPlayer.getHandWorldPosition ? bossPlayer.getHandWorldPosition('left') : { x: cut.bossPos.x, z: cut.bossPos.z };
+      const bossPos = { x: handPos.x, z: handPos.z };
+      // His right hand keeps the Scythe; the left one pulls.
+      const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
+      if (rig) {
+        rig.shoulders.left.rotation.set(-1.6, 0, -0.2);
+        rig.elbows.left.rotation.x = -0.4;
+      }
       const targets = [{ x: players[0].root.position.x, z: players[0].root.position.z }];
       if (cut.scytheFrom) {
         const k = Math.min(1, elapsed / (cut.duration / 2));
@@ -1170,7 +1179,7 @@ function update(dt, time) {
         // The butt is ~0.31 m behind the grip.
         const neededDrop = 0.31 - handWorld.y;
         // A deep crouch, never sinking the feet through the floor.
-        figure.position.y = Math.max(-0.4, Math.min(0, neededDrop * easedSlam));
+        if (bossPlayer.setBodyOffset) bossPlayer.setBodyOffset(Math.max(-0.4, Math.min(0, neededDrop * easedSlam)));
       }
     }
 

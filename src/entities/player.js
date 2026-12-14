@@ -1998,6 +1998,18 @@ export function createPlayer(index, spawn, input) {
     return ammoState[hand];
   }
 
+  // The inner body offset (crouch, hop, flight height).
+  function setBodyOffset(y) {
+    figure.position.y = y;
+  }
+
+  // A hand's position in the world (chain anchors).
+  function getHandWorldPosition(hand) {
+    const position = new THREE.Vector3();
+    rig.hands[hand].getWorldPosition(position);
+    return position;
+  }
+
   // Re-evaluate which hand models are visible (after a disarm is cleared).
   function refreshHands() {
     for (const hand of ['left', 'right']) {
@@ -2142,6 +2154,8 @@ export function createPlayer(index, spawn, input) {
     disarmHand,
     dropHand,
     refreshHands,
+    setBodyOffset,
+    getHandWorldPosition,
     disturb,
     tryBlock,
     tryParry,
