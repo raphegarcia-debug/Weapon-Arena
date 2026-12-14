@@ -270,6 +270,11 @@ const match = {
   bossRoar: 0,
   bossFrenzyBubble: false,
   witchStorm: null,
+  // The Reaper's domain floor and the hands that grab out of it.
+  bossDomainStain: null,
+  domainCenter: null,
+  domainHands: [],
+  handTimer: 0,
 };
 
 // Corpses waiting for the next round.
@@ -627,6 +632,20 @@ function resetRound(bannerText) {
     });
     match.bossPhase = 1;
     match.bossDeathHandled = false;
+    // The Reaper's domain floor and its hands don't survive a round.
+    if (match.bossDomainStain) {
+      scene.remove(match.bossDomainStain);
+      match.bossDomainStain.material.dispose();
+      match.bossDomainStain = null;
+    }
+    if (match.domainHands) {
+      for (const domainHand of match.domainHands) {
+        scene.remove(domainHand.hand);
+        scene.remove(domainHand.warn);
+      }
+      match.domainHands.length = 0;
+    }
+    match.handTimer = 0;
     // The hidden KO'd body comes back for the next round.
     players[0].root.visible = true;
     players[1].root.visible = true;
@@ -1153,6 +1172,9 @@ function update(dt, time) {
         stain.position.set(bossPos.x, 0.03, bossPos.z);
         scene.add(stain);
         cut.fx.stain = stain;
+        // The floor stays after the cutscene (removed at round reset).
+        match.bossDomainStain = stain;
+        match.domainCenter = { x: bossPos.x, z: bossPos.z };
 
         cut.fx.souls = [];
         for (let i = 0; i < 10; i += 1) {
@@ -1272,7 +1294,6 @@ function update(dt, time) {
       if (cut.fx) {
         if (cut.fx.chains) for (const chain of cut.fx.chains) scene.remove(chain);
         if (cut.fx.domain) scene.remove(cut.fx.domain);
-        if (cut.fx.stain) scene.remove(cut.fx.stain);
         if (cut.fx.souls) for (const soul of cut.fx.souls) scene.remove(soul);
       }
       // Back to the normal stance.
@@ -1607,6 +1628,74 @@ function update(dt, time) {
 
   // The floating reward tag follows its weapon every frame.
   updatePickupHint();
+
+  // Purple hands rise out of the Reaper's domain floor: a warning, a grab
+  // (0.25 s), then they break off.
+  if (match.domainCenter) {
+    const barrier = players[1] && players[1].getBarrier ? players[1].getBarrier() : null;
+    const wallRadius = barrier ? barrier.radius : 8.75;
+    match.handTimer -= dt;
+    if (barrier && match.handTimer <= 0) {
+      match.handTimer = 1.8;
+      const angle = Math.random() * Math.PI * 2;
+      const radius = Math.random() * wallRadius * 0.7;
+      const x = match.domainCenter.x + Math.cos(angle) * radius;
+      const z = match.domainCenter.z + Math.sin(angle) * radius;
+
+      // A warning ring shows where the hand will surface.
+      const warn = new THREE.Mesh(
+        new THREE.RingGeometry(0.3, 0.45, 20),
+        new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })
+      );
+      warn.rotation.x = -Math.PI / 2;
+      warn.position.set(x, 0.05, z);
+      scene.add(warn);
+
+      // The hand itself: a palm with three fingers.
+      const handMaterial = new THREE.MeshStandardMaterial({ color: 0x8a3aff, emissive: 0x3a1a5e, roughness: 0.6 });
+      const hand = new THREE.Group();
+      hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.26), handMaterial));
+      for (let i = 0; i < 3; i += 1) {
+        const finger = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), handMaterial);
+        finger.position.set((i - 1) * 0.07, 0.15, 0.1);
+        hand.add(finger);
+      }
+      hand.position.set(x, -0.4, z);
+      scene.add(hand);
+
+      match.domainHands.push({ hand, warn, x, z, time: 0, stage: 'warn' });
+    }
+
+    for (let i = match.domainHands.length - 1; i >= 0; i -= 1) {
+      const domainHand = match.domainHands[i];
+      domainHand.time += dt;
+      if (domainHand.stage === 'warn') {
+        domainHand.warn.material.opacity = 0.4 + Math.abs(Math.sin(domainHand.time * 12)) * 0.4;
+        if (domainHand.time >= 0.6) { domainHand.stage = 'rise'; domainHand.time = 0; domainHand.warn.visible = false; }
+      } else if (domainHand.stage === 'rise') {
+        domainHand.hand.position.y = -0.4 + Math.min(1, domainHand.time / 0.3) * 0.85;
+        if (domainHand.time >= 0.3) {
+          domainHand.stage = 'grab';
+          domainHand.time = 0;
+          // Grabs whoever is standing on it for 0.25 s.
+          if (Math.hypot(players[0].root.position.x - domainHand.x, players[0].root.position.z - domainHand.z) < 0.9) {
+            players[0].applyControl('flinch', 0.25);
+          }
+        }
+      } else if (domainHand.stage === 'grab' && domainHand.time >= 0.25) {
+        // It breaks off: sink and fade.
+        domainHand.stage = 'break';
+        domainHand.time = 0;
+      } else if (domainHand.stage === 'break') {
+        domainHand.hand.position.y -= dt * 2;
+        if (domainHand.time >= 0.2) {
+          scene.remove(domainHand.hand);
+          scene.remove(domainHand.warn);
+          match.domainHands.splice(i, 1);
+        }
+      }
+    }
+  }
 
   // Round end conditions.
   if (match.state === 'fight') {

@@ -39,7 +39,7 @@ const GAME_CONFIG = {
     controlTuning: { brickBakeSlow: 0.4, dizzySlow: 0.5 },
     // Universal dodge roll: a skill every weapon shares.
     dodge: {
-      cooldown: 3,             // requested: 3 s cooldown
+      cooldown: 2.5,           // slide cooldown
       speedMultiplier: 1.8,    // raised: the slide travels faster
       duration: 0.25,          // requested: the boost lasts 0.25 s
       invulnerableTime: 0.25,  // untouchable for the length of the roll
