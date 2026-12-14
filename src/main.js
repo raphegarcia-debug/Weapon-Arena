@@ -1125,31 +1125,52 @@ function update(dt, time) {
     };
 
     // The Reaper's stomp is animated: the Scythe is raised with BOTH hands,
-    // then the BOTTOM of the shaft is slammed onto the floor.
+    // then the BOTTOM of the shaft is driven onto the floor, slow and steady.
     if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
-      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.5));
+      // Spread the motion over the whole remaining cutscene, eased.
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.7));
+      const raise = Math.min(1, t / 0.55);
+      const slam = Math.max(0, (t - 0.55) / 0.45);
+      const easedSlam = slam * slam * (3 - 2 * slam); // smooth in and out
       const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
-      const raise = Math.min(1, t / 0.4);
-      const slam = Math.max(0, (t - 0.4) / 0.6);
       if (rig) {
         // Both hands grip it: overhead, then down hard.
-        const shoulderX = -0.5 - raise * 2.0 + slam * 3.1;
+        const shoulderX = -0.4 - raise * 2.0 + easedSlam * 3.4;
         rig.shoulders.right.rotation.set(shoulderX, 0, 0.15);
-        rig.elbows.right.rotation.x = -0.5 + slam * 0.5;
+        rig.elbows.right.rotation.x = -0.5 + easedSlam * 0.4;
         rig.shoulders.left.rotation.set(shoulderX * 0.9, 0, -0.25);
-        rig.elbows.left.rotation.x = -0.5 + slam * 0.5;
+        rig.elbows.left.rotation.x = -0.5 + easedSlam * 0.4;
         // Knees bend with the impact.
-        rig.legs.left.rotation.x = -slam * 0.25;
-        rig.legs.right.rotation.x = -slam * 0.25;
-        rig.knees.left.rotation.x = slam * 0.4;
-        rig.knees.right.rotation.x = slam * 0.4;
+        rig.legs.left.rotation.x = -easedSlam * 0.25;
+        rig.legs.right.rotation.x = -easedSlam * 0.25;
+        rig.knees.left.rotation.x = easedSlam * 0.4;
+        rig.knees.right.rotation.x = easedSlam * 0.4;
       }
-      // Turn the shaft so its BUTT end (behind the grip) points at the floor -
-      // not the blade.
+
+      // Stand the shaft upright (blade up, butt down) and lower the body
+      // until that butt really touches the floor.
       const pivot = bossPlayer.getWeaponPivot ? bossPlayer.getWeaponPivot('right') : null;
-      if (pivot) {
+      if (pivot && rig) {
         if (cut.pivotRest === undefined) cut.pivotRest = pivot.rotation.x;
-        pivot.rotation.x = cut.pivotRest - slam * 2.6;
+        bossPlayer.root.updateMatrixWorld(true);
+        const handQuat = new THREE.Quaternion();
+        rig.hands.right.getWorldQuaternion(handQuat);
+        let bestAngle = 0;
+        let bestUp = -2;
+        for (let i = 0; i < 64; i += 1) {
+          const theta = (i / 64) * Math.PI * 2;
+          const dir = new THREE.Vector3(0, 0, 1)
+            .applyAxisAngle(new THREE.Vector3(1, 0, 0), theta)
+            .applyQuaternion(handQuat);
+          if (dir.y > bestUp) { bestUp = dir.y; bestAngle = theta; }
+        }
+        pivot.rotation.x += (bestAngle - pivot.rotation.x) * easedSlam;
+        const handWorld = new THREE.Vector3();
+        rig.hands.right.getWorldPosition(handWorld);
+        // The butt is ~0.31 m behind the grip.
+        const neededDrop = 0.31 - handWorld.y;
+        // A deep crouch, never sinking the feet through the floor.
+        figure.position.y = Math.max(-0.4, Math.min(0, neededDrop * easedSlam));
       }
     }
 
