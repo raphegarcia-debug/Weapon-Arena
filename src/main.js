@@ -1218,7 +1218,7 @@ function update(dt, time) {
     if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
       // Spread the motion over the whole remaining cutscene, eased.
       // A quick raise and slam, so the floor starts expanding right at impact.
-      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.55));
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.3));
       const raise = Math.min(1, t / 0.55);
       const slam = Math.max(0, (t - 0.55) / 0.45);
       const easedSlam = slam * slam * (3 - 2 * slam); // smooth in and out
@@ -1283,7 +1283,8 @@ function update(dt, time) {
       }
     }
 
-    if (!cut.done && cut.time <= cut.duration / 2) {
+    // The stomp starts early in the cutscene so the impact comes fast.
+    if (!cut.done && elapsed >= 0.4) {
       cut.done = true;
       // The Reaper's stomp is animated from here on.
       if (cut.bossId === 'soulRipper') cut.stompAt = elapsed;
