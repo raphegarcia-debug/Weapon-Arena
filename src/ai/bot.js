@@ -90,10 +90,11 @@ export function createBot({ input, controls, difficulty, bounds, getLoadout, get
       lastCheck = { x: self.root.position.x, z: self.root.position.z };
     }
 
-    // Back off now and then.
+    // Back off now and then - but never for an aggressive boss, which
+    // should always be coming at you.
     retreatTimer -= tuning.thinkInterval;
     if (retreatTimer <= 0) {
-      retreating = !retreating;
+      retreating = tuning.alwaysAggressive ? false : !retreating;
       retreatTimer = retreating ? 0.4 + Math.random() * 0.6 : 1.5 + Math.random() * 2;
     }
 

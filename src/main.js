@@ -1124,8 +1124,26 @@ function update(dt, time) {
       players[1].startSoulAura({ forever: true });
     };
 
+    // The Reaper's stomp is animated: the Scythe is raised, then slammed down.
+    if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.45));
+      const rig = bossPlayer.getRig ? bossPlayer.getRig() : null;
+      if (rig) {
+        const raise = Math.min(1, t / 0.35);
+        const slam = Math.max(0, (t - 0.35) / 0.65);
+        // Overhead -> ground.
+        const x = raise * -2.2 + slam * 2.9;
+        rig.shoulders.right.rotation.set(-0.4 + x, 0, 0.15);
+        rig.elbows.right.rotation.x = -0.4 + slam * 0.3;
+        rig.shoulders.left.rotation.set(-0.4 + x * 0.8, 0, -0.3);
+        rig.elbows.left.rotation.x = -0.4 + slam * 0.3;
+      }
+    }
+
     if (!cut.done && cut.time <= cut.duration / 2) {
       cut.done = true;
+      // The Reaper's stomp is animated from here on.
+      if (cut.bossId === 'soulRipper') cut.stompAt = elapsed;
       if (cut.bossId === 'bob') {
         // He stomps: 9 damage, launched until a wall, then stunned 2.5 s.
         const bossPos = bossPlayer.root.position;
