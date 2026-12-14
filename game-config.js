@@ -893,7 +893,7 @@ const GAME_CONFIG = {
     cannon: {
       name: "Cannon", hands: 2, category: "ranged",
       damage: 10, fuse: 0.5, reload: 4, attackInterval: 5, range: 30,
-      cooldown: 7.5,                  // reload starts only after the shot is done
+      cooldown: 5,                    // reload starts only after the shot is done
       projectileSpeed: 60,                   // very fast
       onHit: { bleed: 3 },
       selfKnockback: 2,                      // recoil pushes YOU back (halved)

@@ -1998,6 +1998,16 @@ export function createPlayer(index, spawn, input) {
     return ammoState[hand];
   }
 
+  // Re-evaluate which hand models are visible (after a disarm is cleared).
+  function refreshHands() {
+    for (const hand of ['left', 'right']) {
+      const model = weaponModels[hand];
+      if (!model) continue;
+      const ammo = ammoState[hand];
+      model.visible = (ammo.value > 0 || ammo.refillEvery > 0) && (buffs.get(`disarm:${hand}`) || 0) <= 0;
+    }
+  }
+
   // Swap the cosmetic character model without touching gameplay state.
   // `nextLook` is a resolved look (hex colors); menus/debug resolve ids first.
   function setLook(nextLook) {
@@ -2130,6 +2140,7 @@ export function createPlayer(index, spawn, input) {
     tryAttackCooldown,
     disarmHand,
     dropHand,
+    refreshHands,
     disturb,
     tryBlock,
     tryParry,

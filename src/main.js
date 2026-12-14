@@ -1163,6 +1163,9 @@ function update(dt, time) {
             projectiles.list.splice(i, 1);
           }
           for (const side of ['left', 'right']) bossPlayer.clearBuff(`disarm:${side}`);
+          // Put the Scythe back in his hands right away (the model hides
+          // while disarmed, and the cutscene skips the normal update).
+          if (bossPlayer.refreshHands) bossPlayer.refreshHands();
         } else {
           reaperStomp();
         }
