@@ -1803,6 +1803,8 @@ export function createPlayer(index, spawn, input) {
   let auraRadius = 0;
 
   let auraBarrier = false;
+  // A growing bubble: it starts tiny (invisible) and swells to full size.
+  let auraGrow = null;
   // The bubble stays where it was cast; it never follows the user.
   let auraAnchor = null;
   // A boss bubble can last forever (no bonus-health burn).
@@ -1814,6 +1816,8 @@ export function createPlayer(index, spawn, input) {
   // fighters and speeds the owner up for the whole aura.
   function startSoulAura(options = {}) {
     const hold = GAME_CONFIG.weapons.scythe.hold;
+    // Optional: start as a tiny sphere and grow to the domain size.
+    auraGrow = options.grow ? { remaining: options.grow, duration: options.grow } : null;
     auraForever = Boolean(options.forever);
     const duration = GAME_CONFIG.bonusHealth.auraDuration;
     const activated = bonusHealth;
@@ -1859,8 +1863,13 @@ export function createPlayer(index, spawn, input) {
     // Keep the mesh in WORLD space, not inside the fighter's local space, so
     // neither movement nor the boss's 1.75x scale can drag it along.
     if (root.parent && auraMesh.parent !== root.parent) root.parent.add(auraMesh);
+    // The bubble can grow from nothing to the domain size.
+    const shownRadius = auraGrow
+      ? radius * Math.max(0.02, 1 - auraGrow.remaining / auraGrow.duration)
+      : radius;
+    if (auraGrow) auraGrow.remaining = Math.max(0, auraGrow.remaining - dt);
     auraMesh.visible = true;
-    auraMesh.scale.setScalar(radius);
+    auraMesh.scale.setScalar(shownRadius);
     if (auraMesh.parent === root) auraMesh.position.set(0, 0.9, 0); // no scene (tests)
     else auraMesh.position.set(center.x, 0.9, center.z);
     auraMesh.rotation.y += dt * 1.5;

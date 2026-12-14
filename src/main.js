@@ -1167,7 +1167,7 @@ function update(dt, time) {
         match.bossDomainStain = stain;
         match.domainCenter = { x: bossPos.x, z: bossPos.z };
         // The expansion runs in the normal update so it always completes.
-        match.domainAnim = { age: 0, ring: domain, stain };
+        match.domainAnim = { age: 0, ring: domain, stain, waiting: true };
 
         cut.fx.souls = [];
         for (let i = 0; i < 10; i += 1) {
@@ -1187,16 +1187,16 @@ function update(dt, time) {
       // 5 damage + a slight push, then the bubble rises around his domain.
       players[0].takeDamage(5, 'direct');
       players[0].applyKnockback(bossPos, GAME_CONFIG.effects.knockback.light);
-      match.bossFrenzyBubble = true;
-      players[1].addBonusHealth(3);
-      players[1].startSoulAura({ forever: true });
+      // The bubble and the floor grow together at the moment of impact.
+      cut.pendingBarrier = true;
     };
 
     // The Reaper's stomp is animated: the Scythe is raised with BOTH hands,
     // then the BOTTOM of the shaft is driven onto the floor, slow and steady.
     if (cut.stompAt !== undefined && cut.bossId === 'soulRipper') {
       // Spread the motion over the whole remaining cutscene, eased.
-      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.95));
+      // A quick raise and slam, so the floor starts expanding right at impact.
+      const t = Math.max(0, Math.min(1, (elapsed - cut.stompAt) / 0.55));
       const raise = Math.min(1, t / 0.55);
       const slam = Math.max(0, (t - 0.55) / 0.45);
       const easedSlam = slam * slam * (3 - 2 * slam); // smooth in and out
@@ -1236,6 +1236,28 @@ function update(dt, time) {
         const neededDrop = 0.31 - handWorld.y;
         // A deep crouch, never sinking the feet through the floor.
         if (bossPlayer.setBodyOffset) bossPlayer.setBodyOffset(Math.max(-0.4, Math.min(0, neededDrop * easedSlam)));
+
+        // The butt has landed: the domain and the floor expand from exactly
+        // that spot, at that moment, and the bubble grows with them.
+        if (t >= 1 && !cut.impactDone) {
+          cut.impactDone = true;
+          bossPlayer.root.updateMatrixWorld(true);
+          const pivotPos = new THREE.Vector3();
+          const pivotQuat = new THREE.Quaternion();
+          pivot.getWorldPosition(pivotPos);
+          pivot.getWorldQuaternion(pivotQuat);
+          const butt = new THREE.Vector3(0, 0, -0.31).applyQuaternion(pivotQuat).add(pivotPos);
+          if (cut.fx && cut.fx.domain) cut.fx.domain.position.set(butt.x, 0.04, butt.z);
+          if (cut.fx && cut.fx.stain) cut.fx.stain.position.set(butt.x, 0.03, butt.z);
+          if (match.domainCenter) { match.domainCenter.x = butt.x; match.domainCenter.z = butt.z; }
+          if (match.domainAnim) { match.domainAnim.waiting = false; match.domainAnim.age = 0; }
+          if (cut.pendingBarrier) {
+            cut.pendingBarrier = false;
+            match.bossFrenzyBubble = true;
+            players[1].addBonusHealth(3);
+            players[1].startSoulAura({ forever: true, grow: 0.9 });
+          }
+        }
       }
     }
 
@@ -1714,7 +1736,7 @@ function update(dt, time) {
   // The Reaper's domain grows from the stomp until it reaches the barrier.
   if (match.domainAnim) {
     const anim = match.domainAnim;
-    anim.age += dt;
+    if (!anim.waiting) anim.age += dt;
     const t = Math.min(1, anim.age / 0.9);
     const barrier = players[1].getBarrier ? players[1].getBarrier() : null;
     const wallRadius = barrier ? barrier.radius : 8.75;
