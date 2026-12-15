@@ -19,6 +19,7 @@ import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultyS
 import { createCustomizeScreen, loadLooks } from './ui/customize.js';
 import { createPreviewScene } from './ui/preview.js';
 import { createBot } from './ai/bot.js';
+import { createGameMusic } from './core/music.js';
 import { createZoneSystem } from './world/zones.js';
 import { createProjectileSystem } from './entities/projectile.js';
 import { createPickupSystem } from './entities/pickup.js';
@@ -535,6 +536,7 @@ const pauseMenu = createPauseMenu(document.body, {
   onFullscreen: () => toggleFullscreen(),
   onSettings: () => settingsMenu.open(),
   onQuit: () => leavePause(() => {
+    music.stop();
     hud.hideResults();
     match.state = 'title';
     titleScreen.open();
@@ -551,7 +553,8 @@ function toggleFullscreen() {
 }
 
 // Quality: low / medium / high (pixel ratio and shadows).
-let quality = ['low', 'medium', 'high'].includes(loadSaved('quality', 'high')) ? loadSaved('quality', 'high') : 'high';
+// Quality always starts at low (it can be raised in Settings).
+let quality = ['low', 'medium', 'high'].includes(loadSaved('quality', 'low')) ? loadSaved('quality', 'low') : 'low';
 function setQuality(level) {
   quality = ['low', 'medium', 'high'].includes(level) ? level : 'high';
   saveSaved('quality', quality);
@@ -566,15 +569,32 @@ function setQuality(level) {
   scene.traverse((node) => {
     if (node.isMesh && node.material) node.material.needsUpdate = true;
   });
+  // Fighters show individual status particles only on high.
+  for (const player of players) {
+    if (player.setQualityLevel) player.setQualityLevel(quality);
+  }
 }
 
 // Settings (flashing lights + quality) reachable from the title, pause and
 // results menus.
+// Music + sound toggles: all, music off, sound off, or both.
+const music = createGameMusic();
+let audioMode = ['all', 'noMusic', 'noSound', 'muted'].includes(loadSaved('audio', 'all')) ? loadSaved('audio', 'all') : 'all';
+function applyAudioMode() {
+  saveSaved('audio', audioMode);
+  const musicOn = audioMode === 'all' || audioMode === 'noSound';
+  const soundOn = audioMode === 'all' || audioMode === 'noMusic';
+  music.setVolume(musicOn ? 0.6 : 0);
+  audio.setMuted(!soundOn);
+}
+
 const settingsMenu = createSettingsMenu(document.body, {
   getFlashing: () => flashingEnabled,
   onToggleFlash: (value) => setFlashing(value),
   getQuality: () => quality,
   onQuality: (level) => setQuality(level),
+  getAudio: () => audioMode,
+  onAudio: (mode) => { audioMode = mode; applyAudioMode(); },
 });
 
 // On-screen pause button (left side). It freezes the fight and players, the
@@ -600,8 +620,8 @@ function togglePause() {
   const live = match.state === 'entrance' || match.state === 'fight' || match.state === 'ko';
   if (!live) return;
   match.paused = !match.paused;
-  if (match.paused) pauseMenu.open();
-  else pauseMenu.close();
+  if (match.paused) { pauseMenu.open(); music.pause(); }
+  else { pauseMenu.close(); music.resume(); }
   pauseButton.classList.toggle('is-paused', match.paused);
 }
 
@@ -772,6 +792,13 @@ function resetRound(bannerText) {
   hud.setRoundWins(0, match.wins[0]);
   hud.setRoundWins(1, match.wins[1]);
   hud.showBanner(bannerText || (bossMode ? boss.name : `ROUND ${match.round}`));
+
+  // Fight music (theme by mode and boss).
+  music.playFor({
+    mode: match.mode === 'boss' ? 'boss' : match.mode === 'pvbot' ? 'bot' : 'pvp',
+    boss: match.bossId === 'witch' ? 'witch' : match.bossId === 'bob' ? 'bob' : 'reaper',
+    difficulty: match.difficulty,
+  });
 }
 
 function restartMatch() {
@@ -873,6 +900,7 @@ function finishRound() {
       hud.showBanner('CLAIM YOUR PRIZE', 1.5);
       return;
     }
+    music.stop(); // the fight is over
     match.state = 'results';
     const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
@@ -884,6 +912,7 @@ function finishRound() {
   hud.setRoundWins(1, match.wins[1]);
 
   if (match.wins[match.winner] >= GAME_CONFIG.global.roundsToWin) {
+    music.stop();
     match.state = 'results';
     hud.showResults(match.winner);
   } else {
@@ -1867,8 +1896,9 @@ applyIdentityColors(); // health bar colors from customization
 players.forEach((player) => player.setLoadout({ left: 'swords', right: 'swords' }));
 titleScreen.open();
 
-// Apply the saved quality before the first frame.
+// Apply the saved quality and audio settings before the first frame.
 setQuality(quality);
+applyAudioMode();
 
 const loop = createLoop(update);
 loop.start();

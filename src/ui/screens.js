@@ -74,7 +74,7 @@ export function createTitleScreen(container, { onFight, onSettings } = {}) {
 }
 
 // ---- Settings (opened from the title, pause and results menus) ----
-export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality }) {
+export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality, getAudio, onAudio }) {
   const root = document.createElement('div');
   root.id = 'settings-menu';
 
@@ -114,13 +114,27 @@ export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQ
   closeButton.textContent = 'CLOSE';
   closeButton.addEventListener('click', () => close());
 
-  actions.append(flashButton, qualityButton, closeButton);
+  // Music / sound: all, music off, sound off, or both.
+  const audioModes = ['all', 'noMusic', 'noSound', 'muted'];
+  const audioLabels = { all: 'ALL', noMusic: 'NO MUSIC', noSound: 'NO SOUND', muted: 'MUTED' };
+  const audioButton = document.createElement('button');
+  audioButton.type = 'button';
+  audioButton.className = 'title-button is-secondary';
+  const refreshAudio = () => { audioButton.textContent = `AUDIO: ${audioLabels[getAudio()] || 'ALL'}`; };
+  audioButton.addEventListener('click', () => {
+    const next = audioModes[(audioModes.indexOf(getAudio()) + 1) % audioModes.length];
+    onAudio(next);
+    refreshAudio();
+  });
+
+  actions.append(flashButton, audioButton, qualityButton, closeButton);
   card.append(title, actions);
   root.appendChild(card);
   container.appendChild(root);
 
   function open() {
     refreshFlash();
+    refreshAudio();
     refreshQuality();
     root.classList.add('is-visible');
   }

@@ -29,7 +29,14 @@ export function createAudio() {
   }
 
   // Filtered noise sweep (swings, throws, crowd).
+  // Master mute for all sound effects (music is separate).
+  let muted = false;
+  function setMuted(value) {
+    muted = Boolean(value);
+  }
+
   function whoosh({ from = 1200, to = 300, duration = 0.18, gain = 0.4, q = 1.2, swell = false }) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
     const now = c.currentTime + 0.03; // small look-ahead: lets a suspended context resume first
@@ -64,6 +71,7 @@ export function createAudio() {
 
   // Pitched thump with a fast pitch drop (impacts).
   function thump({ from = 180, to = 60, duration = 0.16, gain = 0.5 }) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
     const now = c.currentTime + 0.03;
@@ -84,6 +92,7 @@ export function createAudio() {
 
   // Short pitched tone (status effects).
   function tone({ frequency = 800, slideTo = null, duration = 0.2, gain = 0.12, type = 'sine' }) {
+    if (muted) return;
     const c = ensure();
     if (!c) return;
     const now = c.currentTime;
@@ -105,6 +114,7 @@ export function createAudio() {
 
   return {
     unlock: () => ensure(),
+    setMuted,
     swing: () => whoosh({ from: 900, to: 220, duration: 0.16, gain: 0.35 }),
     throw: () => whoosh({ from: 1700, to: 500, duration: 0.13, gain: 0.3, q: 2.2 }),
     hit: () => {

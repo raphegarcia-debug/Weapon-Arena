@@ -99,6 +99,9 @@ export function createPlayer(index, spawn, input) {
   const combo = { count: 0, timer: 0 };
   // Reach multiplier (Bob's Hunting phase extends his range).
   let rangeMultiplier = 1;
+  // Quality: at high, each status gets its own particles instead of one tint.
+  let qualityLevel = 'low';
+  const statusParticles = [];
   // Supplies the warned/active hazard circles (set by main).
   let hazardProvider = null;
 
@@ -189,6 +192,17 @@ export function createPlayer(index, spawn, input) {
   furyAura.visible = false;
   root.add(furyAura);
   let furyPhase = 0;
+
+  // Individual status particles (high quality only).
+  for (let i = 0; i < 10; i += 1) {
+    const particle = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.035, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, toneMapped: false })
+    );
+    particle.visible = false;
+    root.add(particle);
+    statusParticles.push({ mesh: particle, angle: Math.random() * Math.PI * 2, speed: 1 + Math.random() * 2, height: Math.random() });
+  }
 
   // Colored puddle shown during a Scythe dodge.
   const puddleMesh = new THREE.Mesh(
@@ -1425,6 +1439,29 @@ export function createPlayer(index, spawn, input) {
       figure.position.y += Math.sin(Math.PI * t) * 0.35; // hop up and back down
     }
 
+    // High quality: one particle cloud per active status, each its own color.
+    if (qualityLevel === 'high') {
+      const statusColors = [];
+      if (effects.burn.timer > 0) statusColors.push(0xff9d3d);
+      if (effects.poison.stacks > 0 || effects.mudPoison.timer > 0) statusColors.push(0x6fd06f);
+      if (effects.frost.timer > 0) statusColors.push(0x7fd8f0);
+      if (effects.shock.timer > 0) statusColors.push(0xffe066);
+      if (effects.soulDrain.timer > 0) statusColors.push(0xc08aff);
+      if (effects.bleed.stacks > 0 || effects.whipBleed.length > 0) statusColors.push(0xff5a4d);
+      for (const [index, particle] of statusParticles.entries()) {
+        const color = statusColors.length ? statusColors[index % statusColors.length] : null;
+        particle.mesh.visible = Boolean(color);
+        if (!color) continue;
+        particle.mesh.material.color.setHex(color);
+        particle.angle += dt * particle.speed;
+        particle.height = (particle.height + dt * 0.6) % 1;
+        const radius = 0.35 + particle.height * 0.15;
+        particle.mesh.position.set(Math.cos(particle.angle) * radius, 0.2 + particle.height * 1.6, Math.sin(particle.angle) * radius);
+      }
+    } else if (statusParticles[0].mesh.visible) {
+      for (const particle of statusParticles) particle.mesh.visible = false;
+    }
+
     // The combo counter resets after a short pause.
     if (combo.count > 0) {
       combo.timer = Math.max(0, combo.timer - dt);
@@ -2149,6 +2186,7 @@ export function createPlayer(index, spawn, input) {
     registerComboHit,
     resetCombo,
     getComboCount: () => combo.count,
+    setQualityLevel: (level) => { qualityLevel = level; },
     setHazardProvider: (fn) => { hazardProvider = fn; },
     get rangeMultiplier() { return rangeMultiplier; },
     set rangeMultiplier(value) { rangeMultiplier = value; },
