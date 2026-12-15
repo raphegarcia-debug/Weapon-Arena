@@ -339,6 +339,11 @@ body {
 .ws-player {
   flex: 1;
   padding: 18px;
+  /* Each fighter's panel scrolls on its own, not the whole menu. */
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   background: rgba(16, 12, 8, 0.86);
   border: 1px solid rgba(201, 162, 90, 0.4);
   border-radius: 12px;
@@ -1550,8 +1555,11 @@ body {
   #weapon-select,
   #map-select {
     justify-content: flex-start;
-    overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+  /* The weapon panels scroll themselves; the page doesn't. */
+  #weapon-select { overflow: hidden; }
+  #map-select { overflow-y: auto; }
+  .ws-player { max-height: calc(100vh - 150px); }
   .ws-players { align-items: flex-start; }
 }
