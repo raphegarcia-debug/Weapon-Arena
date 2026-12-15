@@ -950,6 +950,8 @@ export function createPlayer(index, spawn, input) {
     stormBolt.visible = false;
     hardIceSnapshot = null;
     auraGrow = null;
+    // No leftover status particles either.
+    for (const particle of statusParticles) particle.mesh.visible = false;
     rig.hips.rotation.y = 0;
     rig.legs.left.rotation.x = 0;
     rig.legs.right.rotation.x = 0;
