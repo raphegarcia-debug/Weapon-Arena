@@ -48,7 +48,7 @@ const STATUS_ICONS = {
   dizzy: '\u2736',
 };
 
-export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onMaps, onModes, onPause } = {}) {
+export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onMaps, onModes, onPause, onSettings } = {}) {
   const root = document.createElement('div');
   root.id = 'hud';
   document.body.appendChild(root);
@@ -237,7 +237,15 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     if (onModes) onModes();
   });
 
-  actions.append(button, changeButton, customizeButton, mapButton, modeButton);
+  const settingsButton = document.createElement('button');
+  settingsButton.type = 'button';
+  settingsButton.className = 'results-button is-secondary';
+  settingsButton.textContent = 'SETTINGS';
+  settingsButton.addEventListener('click', () => {
+    if (onSettings) onSettings();
+  });
+
+  actions.append(button, changeButton, customizeButton, mapButton, modeButton, settingsButton);
   card.append(kicker, title, actions);
   results.appendChild(card);
   document.body.appendChild(results);

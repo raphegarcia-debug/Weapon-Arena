@@ -4,7 +4,7 @@
 const CONTROLS = GAME_CONFIG.controls;
 
 // ---- Title -------------------------------------------------
-export function createTitleScreen(container, { onFight, onToggleFlash, flashing = true } = {}) {
+export function createTitleScreen(container, { onFight, onSettings } = {}) {
   const root = document.createElement('div');
   root.id = 'title-screen';
 
@@ -30,18 +30,15 @@ export function createTitleScreen(container, { onFight, onToggleFlash, flashing 
 
   actions.append(fightButton);
 
-  // Accessibility: turn the flashing lights off.
-  const flashButton = document.createElement('button');
-  flashButton.type = 'button';
-  flashButton.className = 'title-button is-secondary';
-  const flashLabel = () => { flashButton.textContent = `FLASHING: ${flashing ? 'ON' : 'OFF'}`; };
-  flashLabel();
-  flashButton.addEventListener('click', () => {
-    flashing = !flashing;
-    flashLabel();
-    if (onToggleFlash) onToggleFlash(flashing);
+  // Settings: flashing lights and quality.
+  const settingsButton = document.createElement('button');
+  settingsButton.type = 'button';
+  settingsButton.className = 'title-button is-secondary';
+  settingsButton.textContent = 'SETTINGS';
+  settingsButton.addEventListener('click', () => {
+    if (onSettings) onSettings();
   });
-  actions.appendChild(flashButton);
+  actions.appendChild(settingsButton);
 
 
 
@@ -76,8 +73,65 @@ export function createTitleScreen(container, { onFight, onToggleFlash, flashing 
   return { open, close };
 }
 
+// ---- Settings (opened from the title, pause and results menus) ----
+export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality }) {
+  const root = document.createElement('div');
+  root.id = 'settings-menu';
+
+  const card = document.createElement('div');
+  card.className = 'pause-card';
+
+  const title = document.createElement('h2');
+  title.className = 'pause-title';
+  title.textContent = 'SETTINGS';
+
+  const actions = document.createElement('div');
+  actions.className = 'pause-actions';
+
+  const flashButton = document.createElement('button');
+  flashButton.type = 'button';
+  flashButton.className = 'title-button is-secondary';
+  const refreshFlash = () => { flashButton.textContent = `FLASHING LIGHTS: ${getFlashing() ? 'ON' : 'OFF'}`; };
+  flashButton.addEventListener('click', () => {
+    onToggleFlash(!getFlashing());
+    refreshFlash();
+  });
+
+  const qualities = ['low', 'medium', 'high'];
+  const qualityButton = document.createElement('button');
+  qualityButton.type = 'button';
+  qualityButton.className = 'title-button is-secondary';
+  const refreshQuality = () => { qualityButton.textContent = `QUALITY: ${String(getQuality()).toUpperCase()}`; };
+  qualityButton.addEventListener('click', () => {
+    const next = qualities[(qualities.indexOf(getQuality()) + 1) % qualities.length];
+    onQuality(next);
+    refreshQuality();
+  });
+
+  const closeButton = document.createElement('button');
+  closeButton.type = 'button';
+  closeButton.className = 'title-button';
+  closeButton.textContent = 'CLOSE';
+  closeButton.addEventListener('click', () => close());
+
+  actions.append(flashButton, qualityButton, closeButton);
+  card.append(title, actions);
+  root.appendChild(card);
+  container.appendChild(root);
+
+  function open() {
+    refreshFlash();
+    refreshQuality();
+    root.classList.add('is-visible');
+  }
+  function close() {
+    root.classList.remove('is-visible');
+  }
+  return { open, close, isOpen: () => root.classList.contains('is-visible') };
+}
+
 // ---- Pause -------------------------------------------------
-export function createPauseMenu(container, { onResume, onRestart, onQuit, onWeapons, onCustomize, onMaps, onModes, onFullscreen }) {
+export function createPauseMenu(container, { onResume, onRestart, onQuit, onWeapons, onCustomize, onMaps, onModes, onFullscreen, onSettings }) {
   const root = document.createElement('div');
   root.id = 'pause-menu';
 
@@ -107,6 +161,7 @@ export function createPauseMenu(container, { onResume, onRestart, onQuit, onWeap
   if (onMaps) button('CHANGE MAP', onMaps, true);
   if (onModes) button('CHANGE MODE', onModes, true);
   if (onFullscreen) button('FULLSCREEN', onFullscreen, true);
+  if (onSettings) button('SETTINGS', onSettings, true);
   button('QUIT TO TITLE', onQuit, true);
 
   card.append(title, actions);

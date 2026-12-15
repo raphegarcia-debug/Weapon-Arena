@@ -15,7 +15,7 @@ import { createHud } from './ui/hud.js';
 import { createWeaponSelect, rollLoadout } from './ui/menus.js';
 import { createMapSelect } from './ui/mapSelect.js';
 import { loadSaved, saveSaved } from './ui/storage.js';
-import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect, createBossSelect } from './ui/screens.js';
+import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect, createBossSelect, createSettingsMenu } from './ui/screens.js';
 import { createCustomizeScreen, loadLooks } from './ui/customize.js';
 import { createPreviewScene } from './ui/preview.js';
 import { createBot } from './ai/bot.js';
@@ -287,6 +287,7 @@ const hud = createHud(camera, {
   onMaps: () => openMapSelect('quick'),
   onModes: () => openModeSelect(),
   onPause: () => togglePause(),
+  onSettings: () => settingsMenu.open(),
 });
 
 // Combos (Milestone 11): 1H weapon-pair bonuses with a per-combo cooldown and
@@ -466,8 +467,7 @@ const titleScreen = createTitleScreen(document.body, {
     match.state = 'mode';
     modeSelect.open();
   },
-  onToggleFlash: (enabled) => setFlashing(enabled),
-  flashing: flashingEnabled,
+  onSettings: () => settingsMenu.open(),
 });
 
 // ---- Mode and difficulty (chosen before customizing) ------
@@ -532,6 +532,8 @@ const pauseMenu = createPauseMenu(document.body, {
   onCustomize: () => leavePause(() => openCustomize()),
   onMaps: () => leavePause(() => openMapSelect('quick')),
   onModes: () => leavePause(() => openModeSelect()),
+  onFullscreen: () => toggleFullscreen(),
+  onSettings: () => settingsMenu.open(),
   onQuit: () => leavePause(() => {
     hud.hideResults();
     match.state = 'title';
@@ -547,6 +549,33 @@ function toggleFullscreen() {
     document.documentElement.requestFullscreen().catch(() => {});
   }
 }
+
+// Quality: low / medium / high (pixel ratio and shadows).
+let quality = ['low', 'medium', 'high'].includes(loadSaved('quality', 'high')) ? loadSaved('quality', 'high') : 'high';
+function setQuality(level) {
+  quality = ['low', 'medium', 'high'].includes(level) ? level : 'high';
+  saveSaved('quality', quality);
+  const ratios = {
+    low: 1,
+    medium: Math.min(window.devicePixelRatio || 1, 1.5),
+    high: Math.min(window.devicePixelRatio || 1, 2),
+  };
+  renderer.setPixelRatio(ratios[quality]);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = quality !== 'low';
+  scene.traverse((node) => {
+    if (node.isMesh && node.material) node.material.needsUpdate = true;
+  });
+}
+
+// Settings (flashing lights + quality) reachable from the title, pause and
+// results menus.
+const settingsMenu = createSettingsMenu(document.body, {
+  getFlashing: () => flashingEnabled,
+  onToggleFlash: (value) => setFlashing(value),
+  getQuality: () => quality,
+  onQuality: (level) => setQuality(level),
+});
 
 // On-screen pause button (left side). It freezes the fight and players, the
 // same as pressing Esc.
@@ -1837,6 +1866,9 @@ players.forEach((player, index) => player.setLook(resolveLook(savedLooks[index])
 applyIdentityColors(); // health bar colors from customization
 players.forEach((player) => player.setLoadout({ left: 'swords', right: 'swords' }));
 titleScreen.open();
+
+// Apply the saved quality before the first frame.
+setQuality(quality);
 
 const loop = createLoop(update);
 loop.start();
