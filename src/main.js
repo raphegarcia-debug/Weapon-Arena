@@ -939,7 +939,8 @@ function finishRound() {
       hud.showBanner('CLAIM YOUR PRIZE', 1.5);
       return;
     }
-    playVictoryMusic(); // the fight is over
+    // Victory music if the boss fell, defeat music if the player did.
+    playVictoryMusic(match.winner === 0);
     match.state = 'results';
     const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
@@ -960,11 +961,13 @@ function finishRound() {
   }
 }
 
-// Smoothly hand the fight music over to the victory theme.
-function playVictoryMusic() {
+// Smoothly hand the fight music over to the victory or defeat theme.
+function playVictoryMusic(victory = true) {
   music.stop();
   setTimeout(() => {
-    if (music.playMenu) music.playMenu('main');
+    if (!music.playMenu) return;
+    // Victory settles into the calm arena theme; defeat into the tense one.
+    music.playMenu(victory ? 'main' : 'select');
   }, 900);
 }
 

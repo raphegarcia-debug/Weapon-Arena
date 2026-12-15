@@ -940,6 +940,16 @@ export function createPlayer(index, spawn, input) {
     figure.position.y = 0;
     figure.rotation.set(0, 0, 0);
     figure.scale.set(1, 1, 1);
+    // Clear every leftover visual state from the previous fighter.
+    broom.timeLeft = 0;
+    broom.landing = 0;
+    broomCooldown = 0;
+    broomMesh.visible = false;
+    broomCone.visible = false;
+    stormBoltTime = 0;
+    stormBolt.visible = false;
+    hardIceSnapshot = null;
+    auraGrow = null;
     rig.hips.rotation.y = 0;
     rig.legs.left.rotation.x = 0;
     rig.legs.right.rotation.x = 0;
