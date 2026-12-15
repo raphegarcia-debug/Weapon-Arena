@@ -1077,7 +1077,8 @@ export const WEAPONS = {
 
   snowball: {
     onTap(ctx) {
-      return throwOnce(ctx, { type: 'snowball', gravity: true, radius: 0.14 });
+      // Auto-aims exactly at the opponent's predicted spot.
+      return throwOnce(ctx, { type: 'snowball', gravity: true, radius: 0.14, perfectAim: true });
     },
     onDoubleTap(ctx) {
       // Double-tap: throw the snowball as an ice patch (its own cooldown).
@@ -1938,7 +1939,7 @@ export function handleGesture(ctx, gesture) {
   // a melee tap needs no ammo, and the snowball's Frost Coat is a coating.
   if (ammo.value <= 0
     && !((gesture === 'holdStart' || gesture === 'doubleTap') && ctx.weaponId === 'javelins')
-    && !(gesture === 'holdStart' && ctx.weaponId === 'snowball')
+    && !(ctx.weaponId === 'snowball' && (gesture === 'holdStart' || gesture === 'doubleTap'))
     // The potion's abilities have their own cooldowns: they work during the reload.
     && !(ctx.weaponId === 'potion' && (gesture === 'holdStart' || gesture === 'doubleTap'))
     && !(gesture === 'tap' && ctx.stats && ctx.stats.meleeTap)) {

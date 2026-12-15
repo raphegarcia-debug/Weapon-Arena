@@ -810,7 +810,7 @@ const GAME_CONFIG = {
 
     snowball: {
       name: "Snowball", hands: 1, category: "throwing",
-      damage: 0, range: 14, splashRadius: 2.5,
+      damage: 0, range: 30, splashRadius: 2.5,   // no practical range limit
       onHit: { freezing: true, frost: true },  // 5 freezing damage over 2.5s + Frost slow, hits everyone in the splash
       ammo: { max: 1, refillEvery: 1.5 },      // fast reload
       burnable: false,
