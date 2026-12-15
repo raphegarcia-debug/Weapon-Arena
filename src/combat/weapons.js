@@ -2025,6 +2025,9 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
     const count = attacker.getComboCount ? attacker.getComboCount() : 0;
     const rate = count >= combo.atMax - 1 ? combo.maxBonus : combo.perHit;
     damage *= 1 + count * rate;
+    // From the third hit on, the flinch grows 25% each time.
+    const growth = CFG.fistsAndKicks.flinchGrowth || 0.25;
+    if (count >= 2) meta.flinchOverride = (CFG.fistsAndKicks.onHit.flinch || 0) * ((1 + growth) ** (count - 1));
     if (count + 1 >= combo.atMax) {
       // The 10th hit launches them, and the counter starts over.
       getFistCombo(attacker).finisher = true;
@@ -2041,6 +2044,7 @@ export function resolveSwing(attacker, target, swing, onDamage, combos = null) {
 
   const onHit = { ...(stats.onHit || {}) };
   if (meta.bleedOverride) onHit.bleed = meta.bleedOverride;
+  if (meta.flinchOverride) onHit.flinch = meta.flinchOverride;
   applyOnHit(target, onHit, attacker);
   // A flinch stops the target and interrupts whatever they were doing.
   if (onHit.flinch && target.disturb) target.disturb();
