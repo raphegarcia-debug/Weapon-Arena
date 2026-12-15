@@ -19,7 +19,6 @@ import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultyS
 import { createCustomizeScreen, loadLooks } from './ui/customize.js';
 import { createPreviewScene } from './ui/preview.js';
 import { createBot } from './ai/bot.js';
-import { createGameMusic } from './core/music.js';
 import { createZoneSystem } from './world/zones.js';
 import { createProjectileSystem } from './entities/projectile.js';
 import { createPickupSystem } from './entities/pickup.js';
@@ -349,6 +348,7 @@ function openCustomize() {
 // fight only customizes P1.
 function showCustomize() {
   match.state = 'customize';
+  if (music.playMenu) music.playMenu('customize');
   const labels = match.mode === 'pvbot' ? ['PLAYER 1', 'BOT'] : ['PLAYER 1', 'PLAYER 2'];
   customize.open(labels, match.mode === 'boss');
 }
@@ -467,6 +467,7 @@ const titleScreen = createTitleScreen(document.body, {
     titleScreen.close();
     match.state = 'mode';
     modeSelect.open();
+    if (music.playMenu) music.playMenu('select');
   },
   onSettings: () => settingsMenu.open(),
 });
@@ -540,6 +541,7 @@ const pauseMenu = createPauseMenu(document.body, {
     hud.hideResults();
     match.state = 'title';
     titleScreen.open();
+    if (music.playMenu) music.playMenu('main');
   }),
 });
 
@@ -578,8 +580,11 @@ function setQuality(level) {
 // Settings (flashing lights + quality) reachable from the title, pause and
 // results menus.
 // Music + sound toggles: all, music off, sound off, or both.
-// Use the project's music.js if it is loaded, else the built-in engine.
-const music = window.GameMusic || createGameMusic();
+// music.js is a classic script loaded before the game: it sets window.GameMusic.
+// (A no-op fallback keeps the game running if it is ever missing.)
+const music = window.GameMusic || {
+  playFor() {}, play() {}, playMenu() {}, setHealth() {}, stop() {}, pause() {}, resume() {}, setVolume() {},
+};
 let audioMode = ['all', 'noMusic', 'noSound', 'muted'].includes(loadSaved('audio', 'all')) ? loadSaved('audio', 'all') : 'all';
 function applyAudioMode() {
   saveSaved('audio', audioMode);
@@ -1536,6 +1541,15 @@ function update(dt, time) {
         dotPopups.push({ player, popup });
       }
     }
+    // The music follows the fighters' health.
+    if (music.setHealth) {
+      const p1h = { hp: players[0].health, max: players[0].maxHealth };
+      const p2h = { hp: players[1].health, max: players[1].maxHealth };
+      if (match.mode === 'boss') music.setHealth({ p1: p1h, boss: p2h });
+      else if (match.mode === 'pvbot') music.setHealth({ p1: p1h, bot: p2h });
+      else music.setHealth({ p1: p1h, p2: p2h });
+    }
+
     for (const { player, popup } of dotPopups) {
       // Aura numbers pop on the opponent; everything else on its owner.
       const position = popup.target ? popup.target.chestPosition() : player.chestPosition();
