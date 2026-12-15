@@ -573,14 +573,18 @@ export function createProjectileSystem(scene) {
         // Spiked Shield block: the projectile flies back at whoever fired it,
         // aimed at where they are heading.
         const blockHand = player.getBuff('block:left') > 0 ? 'left' : player.getBuff('block:right') > 0 ? 'right' : null;
-        if (blockHand && p.owner && p.owner !== player) {
+        // Battle Fury also swats projectiles back.
+        const furyReflect = (player.getBuff('furySlide') || 0) > 0;
+        if ((blockHand || furyReflect) && p.owner && p.owner !== player) {
           const shooter = p.owner;
           const velocity = shooter.getVelocity();
           const rx = shooter.root.position.x - p.position.x;
           const rz = shooter.root.position.z - p.position.z;
           const reach = Math.hypot(rx, rz) || 1;
+          // Battle Fury aims at 80% of the opponent's predicted spot.
           const lead = Math.min(0.5, reach / Math.max(1, p.speed))
-            * (GLOBAL.projectileLead !== undefined ? GLOBAL.projectileLead : 1);
+            * (GLOBAL.projectileLead !== undefined ? GLOBAL.projectileLead : 1)
+            * (furyReflect && !blockHand ? 0.8 : 1);
           const aimX = rx + velocity.x * lead;
           const aimZ = rz + velocity.z * lead;
           const aimLength = Math.hypot(aimX, aimZ) || 1;
