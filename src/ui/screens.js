@@ -74,7 +74,7 @@ export function createTitleScreen(container, { onFight, onSettings } = {}) {
 }
 
 // ---- Settings (opened from the title, pause and results menus) ----
-export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality, getAudio, onAudio }) {
+export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality, getMusicVolume, onMusicVolume, getSoundVolume, onSoundVolume }) {
   const root = document.createElement('div');
   root.id = 'settings-menu';
 
@@ -114,27 +114,43 @@ export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQ
   closeButton.textContent = 'CLOSE';
   closeButton.addEventListener('click', () => close());
 
-  // Music / sound: all, music off, sound off, or both.
-  const audioModes = ['all', 'noMusic', 'noSound', 'muted'];
-  const audioLabels = { all: 'ALL', noMusic: 'NO MUSIC', noSound: 'NO SOUND', muted: 'MUTED' };
-  const audioButton = document.createElement('button');
-  audioButton.type = 'button';
-  audioButton.className = 'title-button is-secondary';
-  const refreshAudio = () => { audioButton.textContent = `AUDIO: ${audioLabels[getAudio()] || 'ALL'}`; };
-  audioButton.addEventListener('click', () => {
-    const next = audioModes[(audioModes.indexOf(getAudio()) + 1) % audioModes.length];
-    onAudio(next);
-    refreshAudio();
-  });
+  // Volume sliders for music and sound effects.
+  const makeSlider = (labelText, getValue, onValue) => {
+    const row = document.createElement('label');
+    row.className = 'settings-slider';
+    const label = document.createElement('span');
+    label.textContent = labelText;
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '100';
+    slider.step = '5';
+    const valueText = document.createElement('span');
+    const refresh = () => {
+      slider.value = String(getValue());
+      valueText.textContent = `${getValue()}%`;
+    };
+    slider.addEventListener('input', () => {
+      onValue(Number(slider.value));
+      refresh();
+    });
+    row.append(label, slider, valueText);
+    row.refresh = refresh;
+    refresh();
+    return row;
+  };
+  const musicSlider = makeSlider('MUSIC', getMusicVolume, onMusicVolume);
+  const soundSlider = makeSlider('SOUND', getSoundVolume, onSoundVolume);
 
-  actions.append(flashButton, audioButton, qualityButton, closeButton);
+  actions.append(musicSlider, soundSlider, flashButton, qualityButton, closeButton);
   card.append(title, actions);
   root.appendChild(card);
   container.appendChild(root);
 
   function open() {
     refreshFlash();
-    refreshAudio();
+    musicSlider.refresh();
+    soundSlider.refresh();
     refreshQuality();
     root.classList.add('is-visible');
   }

@@ -596,13 +596,15 @@ function setQuality(level) {
 const music = window.GameMusic || {
   playFor() {}, play() {}, playMenu() {}, setHealth() {}, stop() {}, pause() {}, resume() {}, setVolume() {},
 };
-let audioMode = ['all', 'noMusic', 'noSound', 'muted'].includes(loadSaved('audio', 'all')) ? loadSaved('audio', 'all') : 'all';
-function applyAudioMode() {
-  saveSaved('audio', audioMode);
-  const musicOn = audioMode === 'all' || audioMode === 'noSound';
-  const soundOn = audioMode === 'all' || audioMode === 'noMusic';
-  music.setVolume(musicOn ? 0.6 : 0);
-  audio.setMuted(!soundOn);
+let musicVolume = Number(loadSaved('musicVolume', 60));
+let soundVolume = Number(loadSaved('soundVolume', 70));
+if (!Number.isFinite(musicVolume)) musicVolume = 60;
+if (!Number.isFinite(soundVolume)) soundVolume = 70;
+function applyAudioSettings() {
+  saveSaved('musicVolume', musicVolume);
+  saveSaved('soundVolume', soundVolume);
+  music.setVolume(musicVolume / 100);
+  audio.setVolume(soundVolume / 100);
 }
 
 const settingsMenu = createSettingsMenu(document.body, {
@@ -610,8 +612,10 @@ const settingsMenu = createSettingsMenu(document.body, {
   onToggleFlash: (value) => setFlashing(value),
   getQuality: () => quality,
   onQuality: (level) => setQuality(level),
-  getAudio: () => audioMode,
-  onAudio: (mode) => { audioMode = mode; applyAudioMode(); },
+  getMusicVolume: () => musicVolume,
+  onMusicVolume: (value) => { musicVolume = value; applyAudioSettings(); },
+  getSoundVolume: () => soundVolume,
+  onSoundVolume: (value) => { soundVolume = value; applyAudioSettings(); },
 });
 
 // On-screen pause button (left side). It freezes the fight and players, the
@@ -702,6 +706,24 @@ function resetRound(bannerText) {
     });
     match.bossPhase = 1;
     match.bossDeathHandled = false;
+    // Nothing from the last boss survives: no cutscene, spirit, domain or
+    // leftover speed/range modifiers.
+    if (match.cutscene && match.cutscene.fx) {
+      const leftoverFx = match.cutscene.fx;
+      if (leftoverFx.chains) for (const chain of leftoverFx.chains) scene.remove(chain);
+      if (leftoverFx.domain) scene.remove(leftoverFx.domain);
+      if (leftoverFx.souls) for (const soul of leftoverFx.souls) scene.remove(soul);
+    }
+    match.cutscene = null;
+    if (match.bossSpirit) {
+      scene.remove(match.bossSpirit.mesh);
+      match.bossSpirit = null;
+    }
+    match.domainCenter = null;
+    match.handQueue = [];
+    match.handTimer = 0;
+    players[1].setAttackSpeedMultiplier(1);
+    players[1].rangeMultiplier = 1;
     // The Reaper's domain floor and its hands don't survive a round.
     if (match.domainAnim) {
       scene.remove(match.domainAnim.ring);
@@ -1496,6 +1518,8 @@ function update(dt, time) {
       const phase = [...phases].reverse().find((entry) => percent <= entry.fromHealthPercent) || phases[0];
       if (phase.id > match.bossPhase) {
         match.bossPhase = phase.id;
+        // The boss music follows the phase.
+        if (music.setBossPhase) music.setBossPhase(phase.id);
         match.bossRoar = GAME_CONFIG.boss.soulRipper.phaseTransition.roarTime;
         bossPlayer.setBuff('invincible', match.bossRoar);
         hud.showBanner(`PHASE ${phase.id}: ${phase.name}`, 1.5);
@@ -1957,7 +1981,7 @@ titleScreen.open();
 
 // Apply the saved quality and audio settings before the first frame.
 setQuality(quality);
-applyAudioMode();
+applyAudioSettings();
 // The main menu carries the mode music too.
 if (music.playMenu) music.playMenu('select');
 

@@ -291,6 +291,9 @@ export function createProjectileSystem(scene) {
   }
 
   function remove(projectile) {
+    // A stuck weapon's mesh was re-parented onto the fighter it hit, so it
+    // must be detached from wherever it is (or it survived the round).
+    projectile.mesh.removeFromParent();
     group.remove(projectile.mesh);
     if (projectile.tether) group.remove(projectile.tether);
     const index = list.indexOf(projectile);

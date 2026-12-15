@@ -12,7 +12,7 @@ export function createAudio() {
       if (!Ctor) return null;
       ctx = new Ctor();
       master = ctx.createGain();
-      master.gain.value = 0.525; // +50% over the original 0.35
+      master.gain.value = 0.525 * volume; // +50% over the original 0.35
       master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -29,10 +29,15 @@ export function createAudio() {
   }
 
   // Filtered noise sweep (swings, throws, crowd).
-  // Master mute for all sound effects (music is separate).
+  // Master mute + volume for all sound effects (music is separate).
   let muted = false;
+  let volume = 1;
   function setMuted(value) {
     muted = Boolean(value);
+  }
+  function setVolume(value) {
+    volume = Math.max(0, Math.min(1, Number(value) || 0));
+    if (master) master.gain.value = 0.525 * volume;
   }
 
   function whoosh({ from = 1200, to = 300, duration = 0.18, gain = 0.4, q = 1.2, swell = false }) {
@@ -115,6 +120,7 @@ export function createAudio() {
   return {
     unlock: () => ensure(),
     setMuted,
+    setVolume,
     swing: () => whoosh({ from: 900, to: 220, duration: 0.16, gain: 0.35 }),
     throw: () => whoosh({ from: 1700, to: 500, duration: 0.13, gain: 0.3, q: 2.2 }),
     hit: () => {
