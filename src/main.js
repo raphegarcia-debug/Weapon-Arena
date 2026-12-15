@@ -564,7 +564,9 @@ function toggleFullscreen() {
   if (document.fullscreenElement) {
     document.exitFullscreen().catch(() => {});
   } else if (document.documentElement.requestFullscreen) {
-    document.documentElement.requestFullscreen().catch(() => {});
+    // navigationUI 'hide' suppresses as much of the browser's fullscreen
+    // hint as it allows.
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
   }
 }
 
