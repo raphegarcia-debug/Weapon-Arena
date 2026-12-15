@@ -789,6 +789,9 @@ body {
 
 /* Phones: menu buttons along the top; the joystick replaces the side pause button. */
 @media (max-width: 900px), (pointer: coarse) {
+  /* The keyboard hint is clutter on phones. */
+  #hint { display: none; }
+
   #quick-actions {
     top: 8px;
     right: 8px;

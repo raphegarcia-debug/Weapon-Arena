@@ -2090,9 +2090,11 @@ export function createPlayer(index, spawn, input) {
   // `nextLook` is a resolved look (hex colors); menus/debug resolve ids first.
   function setLook(nextLook) {
     look = { ...look, ...nextLook };
+    // Build the new model FIRST: if it ever fails the fighter stays visible.
+    const nextRig = buildCharacter(look);
     for (const side of ['left', 'right']) rig.hands[side].remove(weaponPivots[side]);
     figure.remove(rig.group);
-    rig = buildCharacter(look);
+    rig = nextRig;
     figure.add(rig.group);
     for (const side of ['left', 'right']) rig.hands[side].add(weaponPivots[side]);
     color.set(look.topColor);
