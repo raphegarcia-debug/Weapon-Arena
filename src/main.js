@@ -534,6 +534,9 @@ const leavePause = (next) => {
   pauseMenu.close();
   match.paused = false;
   pauseButton.classList.remove('is-paused');
+  // The RESUME button must start the music again too (Esc does this in
+  // togglePause, but the buttons go through here).
+  music.resume();
   next();
 };
 
