@@ -578,7 +578,8 @@ function setQuality(level) {
 // Settings (flashing lights + quality) reachable from the title, pause and
 // results menus.
 // Music + sound toggles: all, music off, sound off, or both.
-const music = createGameMusic();
+// Use the project's music.js if it is loaded, else the built-in engine.
+const music = window.GameMusic || createGameMusic();
 let audioMode = ['all', 'noMusic', 'noSound', 'muted'].includes(loadSaved('audio', 'all')) ? loadSaved('audio', 'all') : 'all';
 function applyAudioMode() {
   saveSaved('audio', audioMode);
