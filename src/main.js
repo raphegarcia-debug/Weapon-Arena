@@ -477,6 +477,13 @@ const modeSelect = createModeSelect(document.body, {
   onChoose: (modeId) => {
     match.mode = modeId;
     saveSaved('mode', modeId);
+    // Start that mode's music right away: it carries through the menus into
+    // the fight without restarting.
+    music.playFor(modeId === 'boss'
+      ? { mode: 'boss', boss: match.bossId === 'witch' ? 'witch' : match.bossId === 'bob' ? 'bob' : 'reaper' }
+      : modeId === 'pvbot'
+        ? { mode: 'bot', difficulty: match.difficulty }
+        : { mode: 'pvp' });
     if (modeId === 'boss') {
       match.state = 'boss';
       bossSelect.open();
@@ -497,6 +504,8 @@ const difficultySelect = createDifficultySelect(document.body, {
   onChoose: (difficulty) => {
     match.difficulty = difficulty;
     saveSaved('difficulty', difficulty);
+    // The bot difficulty picks the fight music.
+    music.playFor({ mode: 'bot', difficulty });
     openCustomize();
   },
   onBack: () => {
@@ -510,6 +519,8 @@ const bossSelect = createBossSelect(document.body, {
   onChoose: (bossId) => {
     match.bossId = bossId;
     saveSaved('boss', bossId);
+    // The boss theme starts here and carries into the fight.
+    music.playFor({ mode: 'boss', boss: bossId === 'witch' ? 'witch' : bossId === 'bob' ? 'bob' : 'reaper' });
     openCustomize();
   },
   onBack: () => {
@@ -906,7 +917,7 @@ function finishRound() {
       hud.showBanner('CLAIM YOUR PRIZE', 1.5);
       return;
     }
-    music.stop(); // the fight is over
+    playVictoryMusic(); // the fight is over
     match.state = 'results';
     const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
     hud.showResults(match.winner, match.winner === 0 ? bossHud.victoryText : bossHud.defeatText);
@@ -918,7 +929,7 @@ function finishRound() {
   hud.setRoundWins(1, match.wins[1]);
 
   if (match.wins[match.winner] >= GAME_CONFIG.global.roundsToWin) {
-    music.stop();
+    playVictoryMusic();
     match.state = 'results';
     hud.showResults(match.winner);
   } else {
@@ -927,8 +938,17 @@ function finishRound() {
   }
 }
 
+// Smoothly hand the fight music over to the victory theme.
+function playVictoryMusic() {
+  music.stop();
+  setTimeout(() => {
+    if (music.playMenu) music.playMenu('main');
+  }, 900);
+}
+
 // Show the boss victory menu (after the spoils are claimed).
 function showBossResults() {
+  playVictoryMusic();
   const bossHud = (GAME_CONFIG.boss[match.bossId] || GAME_CONFIG.boss.soulRipper).hud || {};
   match.state = 'results';
   hud.showResults(0, bossHud.victoryText || 'VICTORY');
@@ -1025,6 +1045,12 @@ function onDamage(attacker, { target, amount, position, type = 'regular' }) {
     else if (SOUND_STATUSES.includes(type)) audio.status(type);
   }
   if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, comboCount);
+
+  // Heavy hits shake the screen and freeze the frame for a beat.
+  if (type !== 'block' && amount >= 6) {
+    screenShake = Math.min(0.4, screenShake + amount * 0.012);
+    match.hitPause = Math.max(match.hitPause || 0, 0.05);
+  }
 }
 
 // ------------------------------------------------------------
@@ -1084,6 +1110,8 @@ function updateDomainAnim(dt) {
 // Frame update
 // ------------------------------------------------------------
 const focus = new THREE.Vector3();
+// Screen shake from heavy hits.
+let screenShake = 0;
 let hudHidden = false;
 
 function update(dt, time) {
@@ -1417,6 +1445,13 @@ function update(dt, time) {
       if (bossPlayer.setBodyOffset) bossPlayer.setBodyOffset(0);
       match.cutscene = null;
     }
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Hit pause: a brief freeze on heavy hits for impact.
+  if (match.hitPause > 0) {
+    match.hitPause = Math.max(0, match.hitPause - dt);
     renderer.render(scene, camera);
     return;
   }
@@ -1897,6 +1932,15 @@ function update(dt, time) {
   );
   updateCamera(camera, focus, first.root.position.distanceTo(second.root.position), dt);
 
+  // Screen shake from heavy hits.
+  if (screenShake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * screenShake;
+    camera.position.y += (Math.random() - 0.5) * screenShake;
+    camera.position.z += (Math.random() - 0.5) * screenShake;
+    screenShake *= Math.pow(0.02, dt);
+    if (screenShake < 0.001) screenShake = 0;
+  }
+
   renderer.render(scene, camera);
 }
 
@@ -1914,6 +1958,8 @@ titleScreen.open();
 // Apply the saved quality and audio settings before the first frame.
 setQuality(quality);
 applyAudioMode();
+// The main menu carries the mode music too.
+if (music.playMenu) music.playMenu('select');
 
 const loop = createLoop(update);
 loop.start();
