@@ -1982,8 +1982,16 @@ titleScreen.open();
 // Apply the saved quality and audio settings before the first frame.
 setQuality(quality);
 applyAudioSettings();
-// The main menu carries the mode music too.
+// The main menu carries the mode music too. It starts right away when the
+// browser allows audio; otherwise it starts on the very first click or key.
 if (music.playMenu) music.playMenu('select');
+const startMenuMusic = () => {
+  if (music.playMenu) music.playMenu('select');
+  window.removeEventListener('pointerdown', startMenuMusic);
+  window.removeEventListener('keydown', startMenuMusic);
+};
+window.addEventListener('pointerdown', startMenuMusic);
+window.addEventListener('keydown', startMenuMusic);
 
 const loop = createLoop(update);
 loop.start();
