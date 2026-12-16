@@ -499,5 +499,5 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     root.style.display = visible ? '' : 'none';
   }
 
-  return { update, setRoundWins, setRound, setPlayerLabel, setHealthColor, spawnDamageNumber, spawnPopup, showBanner, showResults, hideResults, setVisible, element: root };
+  return { update, setRoundWins, setRound, setMatchLimits, setPlayerLabel, setHealthColor, spawnDamageNumber, spawnPopup, showBanner, showResults, hideResults, setVisible, element: root };
 }

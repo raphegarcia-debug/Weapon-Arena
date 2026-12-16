@@ -162,7 +162,7 @@ export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQ
 
 // ---- Match options (rounds + timer, chosen after the mode) ----
 export function createMatchOptions(container, { onStart, onBack, initial } = {}) {
-  const roundsChoices = [1, 3, 5, 10];
+  const roundsChoices = [1, 3, 5, 10, 0]; // 0 = infinite
   const timeChoices = [30, 60, 99, 0]; // 0 = infinite
 
   const root = document.createElement('div');
@@ -211,7 +211,7 @@ export function createMatchOptions(container, { onStart, onBack, initial } = {})
     return row;
   };
 
-  const roundsRow = makeRow('ROUNDS TO WIN', () => String(rounds),
+  const roundsRow = makeRow('ROUNDS TO WIN', () => (rounds === 0 ? 'INFINITE' : String(rounds)),
     () => { rounds = step(roundsChoices, rounds, -1); },
     () => { rounds = step(roundsChoices, rounds, 1); });
   const timeRow = makeRow('ROUND TIMER', () => (time === 0 ? 'INFINITE' : time + 's'),

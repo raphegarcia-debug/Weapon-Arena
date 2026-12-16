@@ -143,13 +143,37 @@ body {
   animation: low-pulse 0.8s ease-in-out infinite alternate;
 }
 
+/* Round-win dots between the health bars */
+.match-dots {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.match-dots .round-dots {
+  margin: 0;
+}
+
 .round-dots {
   display: flex;
   gap: 6px;
   margin-top: 5px;
 }
 
-.health-side.p2 .round-dots {
+.health-side.p2 /* Round-win dots between the health bars */
+.match-dots {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.match-dots .round-dots {
+  margin: 0;
+}
+
+.round-dots {
   justify-content: flex-end;
 }
 

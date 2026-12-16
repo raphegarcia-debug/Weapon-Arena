@@ -278,7 +278,10 @@ const randomLoadouts = [0, 1].map((index) => Boolean(savedLoadouts && savedLoado
 const match = {
   round: 1,
   wins: [0, 0],
-  timeLeft: GAME_CONFIG.global.roundTime,
+  // Match settings from the options screen (0 rounds = endless, 0 s = no clock).
+  roundsToWin: Number(loadSaved('matchRounds', GAME_CONFIG.global.roundsToWin)) || Infinity,
+  roundTime: Number(loadSaved('matchTime', GAME_CONFIG.global.roundTime)),
+  timeLeft: Number(loadSaved('matchTime', GAME_CONFIG.global.roundTime)) || Infinity,
   // 'title' | 'mode' | 'difficulty' | 'customize' | 'select' | 'map' |
   // 'entrance' | 'fight' | 'ko' | 'results'
   state: 'title',
@@ -486,7 +489,8 @@ const matchOptions = createMatchOptions(document.body, {
     time: Number(loadSaved('matchTime', GAME_CONFIG.global.roundTime)),
   },
   onStart: ({ rounds, time }) => {
-    match.roundsToWin = rounds;
+    // 0 means endless rounds / no clock.
+    match.roundsToWin = rounds === 0 ? Infinity : rounds;
     match.roundTime = time;
     saveSaved('matchRounds', rounds);
     saveSaved('matchTime', time);
@@ -581,7 +585,8 @@ const bossSelect = createBossSelect(document.body, {
     saveSaved('boss', bossId);
     // The boss theme starts here and carries into the fight.
     music.playFor({ mode: 'boss', boss: bossId === 'witch' ? 'witch' : bossId === 'bob' ? 'bob' : 'reaper' });
-    openMatchOptions();
+    // A boss fight is a single round: no rounds/timer settings.
+    openCustomize();
   },
   onBack: () => {
     match.state = 'mode';
@@ -875,7 +880,7 @@ function resetRound(bannerText) {
   }
   pendingCorpses.length = 0;
 
-  match.timeLeft = GAME_CONFIG.global.roundTime;
+  match.timeLeft = match.roundTime > 0 ? match.roundTime : Infinity;
   match.state = 'entrance';
   // The boss intro is longer than a normal round entrance.
   match.entranceTimer = bossMode ? boss.hud.introTime : 1.35;
@@ -1589,7 +1594,7 @@ function update(dt, time) {
     }
   }
 
-  if (match.state === 'fight' && match.mode !== 'boss') {
+  if (match.state === 'fight' && match.mode !== 'boss' && match.roundTime > 0) {
     match.timeLeft = Math.max(0, match.timeLeft - dt);
   }
 
