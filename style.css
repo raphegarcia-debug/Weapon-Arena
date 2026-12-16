@@ -1383,6 +1383,20 @@ body {
   z-index: 65;
 }
 
+/* Round wins beside the fighter name */
+.win-count {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+}
+
+.health-side.p2 .win-count {
+  margin-left: 0;
+  margin-right: 6px;
+}
+
 #settings-menu.is-visible {
   opacity: 1;
   visibility: visible;
