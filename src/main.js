@@ -15,7 +15,7 @@ import { createHud } from './ui/hud.js';
 import { createWeaponSelect, rollLoadout } from './ui/menus.js';
 import { createMapSelect } from './ui/mapSelect.js';
 import { loadSaved, saveSaved } from './ui/storage.js';
-import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect, createBossSelect, createSettingsMenu } from './ui/screens.js';
+import { createTitleScreen, createPauseMenu, createModeSelect, createDifficultySelect, createBossSelect, createSettingsMenu, createMatchOptions } from './ui/screens.js';
 import { createCustomizeScreen, loadLooks } from './ui/customize.js';
 import { createPreviewScene } from './ui/preview.js';
 import { createBot } from './ai/bot.js';
@@ -479,6 +479,31 @@ const mapSelect = createMapSelect(document.body, {
 });
 
 // ---- Menus (Milestone 13): title -> customize -> weapon select -> fight ----
+// Match settings: how many rounds to win and the round timer.
+const matchOptions = createMatchOptions(document.body, {
+  initial: {
+    rounds: Number(loadSaved('matchRounds', GAME_CONFIG.global.roundsToWin)),
+    time: Number(loadSaved('matchTime', GAME_CONFIG.global.roundTime)),
+  },
+  onStart: ({ rounds, time }) => {
+    match.roundsToWin = rounds;
+    match.roundTime = time;
+    saveSaved('matchRounds', rounds);
+    saveSaved('matchTime', time);
+    openCustomize();
+  },
+  onBack: () => {
+    match.state = 'mode';
+    modeSelect.open();
+  },
+});
+
+// After the mode (and boss/difficulty) pick: rounds and timer.
+function openMatchOptions() {
+  match.state = 'options';
+  matchOptions.open();
+}
+
 const preview = createPreviewScene();
 preview.resize(window.innerWidth / window.innerHeight);
 
@@ -526,7 +551,7 @@ const modeSelect = createModeSelect(document.body, {
       match.state = 'difficulty';
       difficultySelect.open();
     } else {
-      openCustomize();
+      openMatchOptions();
     }
   },
   onBack: () => {
@@ -541,7 +566,7 @@ const difficultySelect = createDifficultySelect(document.body, {
     saveSaved('difficulty', difficulty);
     // The bot difficulty picks the fight music.
     music.playFor({ mode: 'bot', difficulty });
-    openCustomize();
+    openMatchOptions();
   },
   onBack: () => {
     match.state = 'mode';
@@ -556,7 +581,7 @@ const bossSelect = createBossSelect(document.body, {
     saveSaved('boss', bossId);
     // The boss theme starts here and carries into the fight.
     music.playFor({ mode: 'boss', boss: bossId === 'witch' ? 'witch' : bossId === 'bob' ? 'bob' : 'reaper' });
-    openCustomize();
+    openMatchOptions();
   },
   onBack: () => {
     match.state = 'mode';
@@ -991,7 +1016,7 @@ function finishRound() {
   hud.setRoundWins(0, match.wins[0]);
   hud.setRoundWins(1, match.wins[1]);
 
-  if (match.wins[match.winner] >= GAME_CONFIG.global.roundsToWin) {
+  if (match.wins[match.winner] >= match.roundsToWin) {
     playVictoryMusic();
     match.state = 'results';
     hud.showResults(match.winner);
@@ -1212,7 +1237,8 @@ function update(dt, time) {
 
   // The HUD only belongs to a live match: hide it under full-screen menus.
   const menuOpen = match.state === 'title' || match.state === 'customize' || match.state === 'select'
-    || match.state === 'map' || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss';
+    || match.state === 'map' || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss'
+    || match.state === 'options';
   if (menuOpen !== hudHidden) {
     hudHidden = menuOpen;
     hud.setVisible(!menuOpen);
@@ -1653,7 +1679,8 @@ function update(dt, time) {
   // While choosing weapons or sitting in a menu the fighters stand still in
   // the arena behind it.
   const inMenu = match.state === 'select' || match.state === 'title' || match.state === 'map'
-    || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss';
+    || match.state === 'mode' || match.state === 'difficulty' || match.state === 'boss'
+    || match.state === 'options';
   if (!inMenu) {
     const dotPopups = [];
     for (const [index, player] of players.entries()) {
@@ -2043,7 +2070,7 @@ function update(dt, time) {
         });
       }
       endRound(deadIndex === 0 ? 1 : 0);
-    } else if (match.timeLeft <= 0) {
+    } else if (match.roundTime > 0 && match.timeLeft <= 0) {
       if (first.health === second.health) {
         resetRound(`ROUND ${match.round} - REPLAY`);
       } else {

@@ -484,7 +484,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
       side.dodgeChip.classList.toggle('is-cooling', dodgeCooldown > 0);
     }
 
-    timer.textContent = String(Math.max(0, Math.ceil(timeLeft)));
+    // An infinite round timer shows a lemniscate.
+    timer.textContent = Number.isFinite(timeLeft) ? String(Math.max(0, Math.ceil(timeLeft))) : '\u221E';
     timer.classList.toggle('is-low', timeLeft <= 10);
 
     if (bannerTimer > 0) {
