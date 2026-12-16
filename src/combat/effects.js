@@ -255,6 +255,8 @@ export function updateEffects(state, dt) {
 export function canAct(state) {
   const type = state.control.type;
   if (!type) return true;
+  // The electric stutter only stops movement - attacks and abilities flow.
+  if (type === 'shockFreeze') return true;
   // A flinch stops you for a split second (no stun protection after it).
   if (type === 'flinch') return false;
   if (type === 'dizzy') return false; // can't attack, but can stumble around

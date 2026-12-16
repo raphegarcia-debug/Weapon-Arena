@@ -1032,11 +1032,16 @@ export const WEAPONS = {
       const tangle = ctx.stats.tangle;
       if (distanceBetween(ctx.player, ctx.opponent) > ctx.stats.range) return false;
       return ability(ctx, tangle.cooldown, () => {
-        ctx.opponent.applyControl('tangled', tangle.duration);
-        ctx.player.applyControl('rooted', tangle.duration);
+        // Forced: stun protection can't shrug the tangle off.
+        const tangled = ctx.opponent.applyControl('tangled', tangle.duration, true);
+        // You are only rooted if the opponent is actually tangled.
+        if (tangled) ctx.player.applyControl('rooted', tangle.duration);
         ctx.player.disarmHand(ctx.hand, tangle.duration); // the whip is busy
-        ctx.opponent.setBuff('tangleGuard', tangle.duration);
-        if (ctx.tangleVisual) ctx.tangleVisual(ctx.opponent, tangle.duration);
+        if (tangled) {
+          ctx.opponent.setBuff('tangleGuard', tangle.duration);
+          ctx.opponent.disturb(); // it interrupts what they were doing
+          if (ctx.tangleVisual) ctx.tangleVisual(ctx.opponent, tangle.duration);
+        }
         return true;
       }, 'tangle');
     },
@@ -1058,6 +1063,7 @@ export const WEAPONS = {
           const stats = GAME_CONFIG.weapons[weaponId];
           const lockHands = stats && stats.hands === 2 ? ['left', 'right'] : [hand];
           for (const locked of lockHands) ctx.opponent.disarmHand(locked, 999);
+          ctx.opponent.disturb(); // a disarm interrupts attacks and abilities
 
           if (!alreadyDropped(ctx.pickups, ctx.opponent, weaponId)) ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
             hand: lockHands[0],
@@ -1499,6 +1505,7 @@ export const WEAPONS = {
                 hit.takeDamage(chain.wrapDamage);
                 ctx.onDamage({ target: hit, amount: chain.wrapDamage, position: hit.chestPosition() });
                 hit.applyControl('tangled', chain.trapDuration);
+                hit.disturb(); // the chain interrupts what they were doing
               }, chain.wrapTime);
             }
           },

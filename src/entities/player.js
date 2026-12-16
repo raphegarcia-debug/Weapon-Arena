@@ -392,8 +392,6 @@ export function createPlayer(index, spawn, input) {
   // Advance swings; returns the swings whose hit check happens this frame.
   function updateAttacks(dt) {
     const landed = [];
-    // A shock stutter freezes everything for a moment: swings pause too.
-    if (effects.control.type === 'shockFreeze') return landed;
     for (const hand of ['left', 'right']) {
       const attack = attacks[hand];
       if (!attack) {
@@ -1793,9 +1791,14 @@ export function createPlayer(index, spawn, input) {
     statusResistance = map || {};
   }
 
-  function applyControlToPlayer(type, duration) {
+  function applyControlToPlayer(type, duration, force = false) {
     // Immune fighters ignore some states entirely (the boss vs Sleep).
     if (type === 'asleep' && immuneStates.has('sleep')) return false;
+    // A forced state ignores stun protection (the whip's tangle).
+    if (force) {
+      effects.control = { type, timer: duration, duration };
+      return true;
+    }
     return applyControl(effects, type, duration * controlDurationMultiplier);
   }
 
