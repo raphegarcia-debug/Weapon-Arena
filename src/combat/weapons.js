@@ -1197,15 +1197,11 @@ export const WEAPONS = {
               const droppedWeapon = ctx.opponent.applyAmputation
                 ? ctx.opponent.applyAmputation(limb, side)
                 : null;
+              // One pickup: the limb (and the weapon still in its hand).
               ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
-                limb, owner: ctx.opponent, hand: side, restore: true,
+                limb, limbWeapon: droppedWeapon, owner: ctx.opponent, hand: side, restore: true,
                 delay: amp.limbPickupDelay,
               }, ctx.opponent.getColor());
-              if (droppedWeapon) {
-                ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
-                  hand: side, weaponId: droppedWeapon, owner: ctx.opponent, restore: true,
-                }, ctx.opponent.getColor());
-              }
 
               // The butchering leaves the attacker dizzy and slowed.
               ctx.player.applyControl('dizzy', amp.selfDizzy);

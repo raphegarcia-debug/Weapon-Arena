@@ -1879,15 +1879,24 @@ export function createPlayer(index, spawn, input) {
     statusResistance = map || {};
   }
 
+  // Hard states that interrupt an active attack (Whirlwind and the like).
+  // Scheduled abilities such as the lightning storm keep running.
+  const ATTACK_STOPPING_STATES = new Set(['stunned', 'frozen', 'asleep', 'tangled', 'knockdown', 'wallstun']);
+
   function applyControlToPlayer(type, duration, force = false) {
     // Immune fighters ignore some states entirely (the boss vs Sleep).
     if (type === 'asleep' && immuneStates.has('sleep')) return false;
+    let applied;
     // A forced state ignores stun protection (the whip's tangle).
     if (force) {
       effects.control = { type, timer: duration, duration };
-      return true;
+      applied = true;
+    } else {
+      applied = applyControl(effects, type, duration * controlDurationMultiplier);
     }
-    return applyControl(effects, type, duration * controlDurationMultiplier);
+    // A stun cancels an ongoing attack (but not scheduled storms).
+    if (applied && ATTACK_STOPPING_STATES.has(type)) disturb();
+    return applied;
   }
 
   // Boss resistances (spec 12c): applied when the fighter is set up.
