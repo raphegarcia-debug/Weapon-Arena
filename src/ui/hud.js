@@ -83,6 +83,10 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     valueBonus.className = 'health-bonus-value';
     value.append(valueHealth, valueBonus);
 
+    // Round wins as a number next to the fighter's name.
+    const winCount = document.createElement('span');
+    winCount.className = 'win-count';
+
     head.append(name, winCount, badge, value);
 
     const track = document.createElement('div');
@@ -100,10 +104,6 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     // Status icons (stack count + remaining time) sit under the bar.
     const statusRow = document.createElement('div');
     statusRow.className = 'status-row';
-
-    // Round wins as a number next to the fighter's name.
-    const winCount = document.createElement('span');
-    winCount.className = 'win-count';
 
     // Per-hand ability cooldown / wind-up chips under the bar.
     const weaponRow = document.createElement('div');
