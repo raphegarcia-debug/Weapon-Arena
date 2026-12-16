@@ -83,7 +83,7 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     valueBonus.className = 'health-bonus-value';
     value.append(valueHealth, valueBonus);
 
-    head.append(name, badge, value);
+    head.append(name, winCount, badge, value);
 
     const track = document.createElement('div');
     track.className = 'health-track';
@@ -101,16 +101,9 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     const statusRow = document.createElement('div');
     statusRow.className = 'status-row';
 
-    // The round-win dots live between the health bars (under the timer).
-    const dots = document.createElement('div');
-    dots.className = 'round-dots';
-    const dotEls = [];
-    for (let i = 0; i < GLOBAL.roundsToWin; i += 1) {
-      const dot = document.createElement('i');
-      dots.appendChild(dot);
-      dotEls.push(dot);
-    }
-    dotsBoxes.push(dots);
+    // Round wins as a number next to the fighter's name.
+    const winCount = document.createElement('span');
+    winCount.className = 'win-count';
 
     // Per-hand ability cooldown / wind-up chips under the bar.
     const weaponRow = document.createElement('div');
@@ -155,7 +148,7 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
       notice,
       chips: new Map(),
       dodgeChip,
-      dots: dotEls,
+      winCount,
       ghostValue: GLOBAL.maxHealth,
       ghostDelay: 0,
       previousHealth: GLOBAL.maxHealth,
@@ -170,11 +163,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   const roundTag = document.createElement('div');
   roundTag.className = 'match-round';
   roundTag.textContent = 'ROUND 1';
-  // Both players' round dots sit in the middle, under the timer.
-  const centerDots = document.createElement('div');
-  centerDots.className = 'match-dots';
-  for (const dotsBox of dotsBoxes) centerDots.append(dotsBox);
-  center.append(timer, roundTag, centerDots);
+  // The timer and round counter sit exactly between the two bars.
+  center.append(timer, roundTag);
   root.appendChild(center);
 
   // ---- Round banner -----------------------------------------
@@ -262,9 +252,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
 
   // ---- Public API -------------------------------------------
   function setRoundWins(index, wins) {
-    for (const [i, dot] of sides[index].dots.entries()) {
-      dot.classList.toggle('is-won', i < wins);
-    }
+    // Wins are shown as a number beside the name.
+    sides[index].winCount.textContent = wins > 0 ? String(wins) : '';
   }
 
   function setRound(round) {
@@ -274,8 +263,9 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   // Hide what doesn't apply: an endless match has no round target, and a
   // fight without a clock has no timer.
   function setMatchLimits({ roundsInfinite = false, timeInfinite = false } = {}) {
+    // An endless fight shows no clock at all (and no round target).
     timer.style.display = timeInfinite ? 'none' : '';
-    centerDots.style.display = roundsInfinite ? 'none' : '';
+    roundTag.style.display = roundsInfinite ? 'none' : '';
   }
 
   // Fighter name for a side, with an optional badge ("BOT", difficulty...).
