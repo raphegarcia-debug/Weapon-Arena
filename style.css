@@ -211,6 +211,14 @@ body {
   color: var(--gold);
 }
 
+.match-score {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f2e6cf;
+}
+
 /* Round / KO banner */
 #round-banner {
   position: fixed;

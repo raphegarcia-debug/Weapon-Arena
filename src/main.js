@@ -326,6 +326,13 @@ const hud = createHud(camera, {
   onModes: () => openModeSelect(),
   onPause: () => togglePause(),
   onSettings: () => settingsMenu.open(),
+  onTitle: () => {
+    // The results screen's return button.
+    hud.hideResults();
+    match.state = 'title';
+    titleScreen.open();
+    if (music.playMenu) music.playMenu('main');
+  },
 });
 
 // Combos (Milestone 11): 1H weapon-pair bonuses with a per-combo cooldown and
@@ -900,6 +907,11 @@ function resetRound(bannerText) {
   hud.setRound(match.round);
   hud.setRoundWins(0, match.wins[0]);
   hud.setRoundWins(1, match.wins[1]);
+  // An infinite timer shows no clock at all.
+  hud.setMatchLimits({
+    roundsInfinite: !Number.isFinite(match.roundsToWin),
+    timeInfinite: !(match.roundTime > 0),
+  });
   hud.showBanner(bannerText || (bossMode ? boss.name : `ROUND ${match.round}`));
 
   // Fight music (theme by mode and boss).

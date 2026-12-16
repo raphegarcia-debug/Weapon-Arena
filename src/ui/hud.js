@@ -164,7 +164,11 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   roundTag.className = 'match-round';
   roundTag.textContent = 'ROUND 1';
   // The timer and round counter sit exactly between the two bars.
-  center.append(timer, roundTag);
+  // The running score right next to the round count.
+  const scoreTag = document.createElement('div');
+  scoreTag.className = 'match-score';
+  scoreTag.textContent = '0 - 0';
+  center.append(timer, roundTag, scoreTag);
   // Between the two bars (inserted before P2's side, not after it).
   root.insertBefore(center, root.children[1]);
 
@@ -253,8 +257,10 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
 
   // ---- Public API -------------------------------------------
   function setRoundWins(index, wins) {
-    // Wins are shown as a number beside the name.
+    // Wins are shown as a number beside the name and as the score.
     sides[index].winCount.textContent = wins > 0 ? String(wins) : '';
+    sides[index].wins = wins;
+    scoreTag.textContent = (sides[0].wins || 0) + ' - ' + (sides[1].wins || 0);
   }
 
   function setRound(round) {
