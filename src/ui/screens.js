@@ -160,6 +160,100 @@ export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQ
   return { open, close, isOpen: () => root.classList.contains('is-visible') };
 }
 
+// ---- Match options (rounds + timer, chosen after the mode) ----
+export function createMatchOptions(container, { onStart, onBack, initial } = {}) {
+  const roundsChoices = [1, 3, 5, 10];
+  const timeChoices = [30, 60, 99, 0]; // 0 = infinite
+
+  const root = document.createElement('div');
+  root.id = 'match-options';
+  root.className = 'choice-screen';
+
+  const title = document.createElement('div');
+  title.className = 'choice-title';
+  title.textContent = 'MATCH SETTINGS';
+
+  const sub = document.createElement('div');
+  sub.className = 'choice-subtitle';
+  sub.textContent = 'Rounds to win and the round timer.';
+
+  let rounds = initial && roundsChoices.includes(initial.rounds) ? initial.rounds : roundsChoices[3];
+  let time = initial && timeChoices.includes(initial.time) ? initial.time : 99;
+
+  const rows = document.createElement('div');
+  rows.className = 'settings-rows';
+
+  const step = (list, current, direction) => list[(list.indexOf(current) + direction + list.length) % list.length];
+
+  const makeRow = (labelText, getValue, onLeft, onRight) => {
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const label = document.createElement('span');
+    label.className = 'settings-label';
+    label.textContent = labelText;
+    const left = document.createElement('button');
+    left.type = 'button';
+    left.className = 'cz-arrow';
+    left.textContent = '\u25C0';
+    const value = document.createElement('span');
+    value.className = 'settings-value';
+    const right = document.createElement('button');
+    right.type = 'button';
+    right.className = 'cz-arrow';
+    right.textContent = '\u25B6';
+    const refresh = () => { value.textContent = getValue(); };
+    left.addEventListener('pointerdown', (event) => { event.preventDefault(); onLeft(); refresh(); });
+    right.addEventListener('pointerdown', (event) => { event.preventDefault(); onRight(); refresh(); });
+    row.append(label, left, value, right);
+    row.refresh = refresh;
+    refresh();
+    rows.appendChild(row);
+    return row;
+  };
+
+  const roundsRow = makeRow('ROUNDS TO WIN', () => String(rounds),
+    () => { rounds = step(roundsChoices, rounds, -1); },
+    () => { rounds = step(roundsChoices, rounds, 1); });
+  const timeRow = makeRow('ROUND TIMER', () => (time === 0 ? 'INFINITE' : time + 's'),
+    () => { time = step(timeChoices, time, -1); },
+    () => { time = step(timeChoices, time, 1); });
+
+  const actions = document.createElement('div');
+  actions.className = 'title-actions';
+  const startButton = document.createElement('button');
+  startButton.type = 'button';
+  startButton.className = 'title-button';
+  startButton.textContent = 'START';
+  const backButton = document.createElement('button');
+  backButton.type = 'button';
+  backButton.className = 'title-button is-secondary';
+  backButton.textContent = '\u25C0 BACK';
+  actions.append(startButton, backButton);
+
+  root.append(title, sub, rows, actions);
+  container.appendChild(root);
+
+  let isOpen = false;
+  const start = () => { close(); onStart({ rounds, time }); };
+  startButton.addEventListener('click', start);
+  backButton.addEventListener('click', () => { close(); if (onBack) onBack(); });
+
+  function onKeyDown(event) {
+    if (!isOpen) return;
+    if (event.code === 'Escape') { close(); if (onBack) onBack(); event.preventDefault(); }
+    else if (event.code === 'Enter') { start(); event.preventDefault(); event.stopImmediatePropagation(); }
+    else if (event.code === CONTROLS.p1.left) { rounds = step(roundsChoices, rounds, -1); roundsRow.refresh(); event.preventDefault(); }
+    else if (event.code === CONTROLS.p1.right) { rounds = step(roundsChoices, rounds, 1); roundsRow.refresh(); event.preventDefault(); }
+    else if (event.code === CONTROLS.p2.left) { time = step(timeChoices, time, -1); timeRow.refresh(); event.preventDefault(); }
+    else if (event.code === CONTROLS.p2.right) { time = step(timeChoices, time, 1); timeRow.refresh(); event.preventDefault(); }
+  }
+  window.addEventListener('keydown', onKeyDown);
+
+  function open() { isOpen = true; root.classList.add('is-visible'); }
+  function close() { isOpen = false; root.classList.remove('is-visible'); }
+  return { open, close, isOpen: () => isOpen };
+}
+
 // ---- Pause -------------------------------------------------
 export function createPauseMenu(container, { onResume, onRestart, onQuit, onWeapons, onCustomize, onMaps, onModes, onFullscreen, onSettings }) {
   const root = document.createElement('div');
