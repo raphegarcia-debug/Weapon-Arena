@@ -291,6 +291,24 @@ export function buildWeaponModel(weaponId, color = 0xe63946) {
       break;
     }
 
+    case 'limbArm': {
+      // A severed arm: upper arm, forearm and hand.
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd8a878, roughness: 0.7 });
+      box(0.09, 0.09, 0.3, skin, 0.1, 0, 0.15);
+      box(0.08, 0.08, 0.26, skin, 0.12, 0, 0.42);
+      box(0.1, 0.1, 0.1, skin, 0.12, 0, 0.58);
+      break;
+    }
+
+    case 'limbLeg': {
+      // A severed leg: thigh, shin and foot.
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd8a878, roughness: 0.7 });
+      box(0.13, 0.13, 0.42, skin, 0.12, 0, 0.21);
+      box(0.11, 0.11, 0.38, skin, 0.13, 0, 0.59);
+      box(0.12, 0.08, 0.22, skin, 0.13, -0.03, 0.86);
+      break;
+    }
+
     default:
       box(0.06, 0.02, 0.5, mats.steel, 0, 0, 0.3);
   }

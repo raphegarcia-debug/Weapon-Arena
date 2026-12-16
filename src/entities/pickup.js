@@ -44,7 +44,9 @@ export function createPickupSystem(scene) {
       node.rotation.y = Math.atan2(data.stuckDirection.x, data.stuckDirection.z);
     }
 
-    const model = buildWeaponModel(data.weaponId || 'swords', identityColor);
+    // A severed limb gets its own model.
+    const modelId = data.limb ? (data.limb === 'arm' ? 'limbArm' : 'limbLeg') : (data.weaponId || 'swords');
+    const model = buildWeaponModel(modelId, identityColor);
     // Lay it flat on the floor: the star is built upright, the rest lie ahead.
     if (data.weaponId === 'shurikens') model.rotation.x = -Math.PI / 2;
     if (!data.stuck) model.rotation.y = Math.random() * Math.PI * 2;

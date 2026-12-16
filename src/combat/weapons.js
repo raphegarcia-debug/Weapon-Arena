@@ -1179,7 +1179,8 @@ export const WEAPONS = {
           stats: { ...ctx.stats, damage: 0, onHit: {} },
           meta: {
             onImpact: () => {
-              const reach = ctx.stats.range + GLOBAL.playerRadius;
+              // Shorter reach than a normal swing (75% by default).
+              const reach = (ctx.stats.range + GLOBAL.playerRadius) * (amp.rangeRatio || 1);
               const distance = Math.hypot(
                 ctx.opponent.root.position.x - ctx.player.root.position.x,
                 ctx.opponent.root.position.z - ctx.player.root.position.z
@@ -1941,6 +1942,7 @@ export function describeWeapon(weaponId, pairedWith = null) {
     snowball: ['Ice Patch', 0],
     scythe: ['Scythe Throw', stats.doubleTap ? stats.doubleTap.cooldown : 0],
     wand: ['Hard Ice', stats.freezeSpell ? stats.freezeSpell.cooldown : 0],
+    greatsword: ['Amputate', stats.amputate ? stats.amputate.cooldown : 0],
     potion: ['broom flight', CFG.wand.broom ? CFG.wand.broom.cooldown : 0],
   }[weaponId] || (stats.ability ? [stats.ability.name, stats.ability.cooldown || 0] : ['alt move', 0]);
 

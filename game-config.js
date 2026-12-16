@@ -843,7 +843,9 @@ const GAME_CONFIG = {
       name: "Greatsword", hands: 2, category: "melee",
       // Double-tap: Amputate - hacks off an arm or a leg.
       amputate: {
-        name: "Amputate", cooldown: 20, damage: 6, bleedStacks: 5,
+        name: "Amputate", cooldown: 15, damage: 6, bleedStacks: 5,
+        rangeRatio: 0.75,               // reach = 75% of the melee range
+        desc: "Hacks off an arm or a leg. A lost leg means 50% speed, hopping and no sliding; a lost arm drops a 1H weapon or halves a 2H one's speed and damage. The limb can be reclaimed after 5 s, and you are left dizzy 2.5 s and slowed 5 s.",
         limbPickupDelay: 5,              // the limb can be picked up after this
         legSlow: 0.5,                   // a lost leg: 50% slower, no sliding
         armSpeedPenalty: 0.5,           // a lost arm with a 2H weapon: 50% slower...
