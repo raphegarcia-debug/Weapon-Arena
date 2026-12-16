@@ -116,7 +116,14 @@ function ability(ctx, cooldown, fn, key) {
   if (ctx.player.getEffects && ctx.player.getEffects().control.type === 'tangled') return false;
   const abilityKey = key || (ctx.stats.ability ? ctx.stats.ability.name : 'ability');
   if (!ctx.player.tryCooldown(ctx.hand, cooldown, abilityKey)) return false;
+  // An ability may override your own wind-up...
+  if (ctx.player.cancelAttack) {
+    ctx.player.cancelAttack('left');
+    ctx.player.cancelAttack('right');
+  }
   const result = fn();
+  // ...and it costs nothing when it fails.
+  if (!result && ctx.player.clearCooldown) ctx.player.clearCooldown(ctx.hand, abilityKey);
   if (result) {
     if (ctx.audio) ctx.audio.ability();
     if (ctx.burst) ctx.burst(ctx.player.root.position.x, ctx.player.root.position.z, 0xffc86a);
@@ -155,10 +162,26 @@ function lunge(ctx) {
     const length = Math.hypot(dx, dz) || 1;
     const stop = GLOBAL.playerRadius * 2 + 0.05;
     const distance = Math.min(move.dashDistance, Math.max(0, length - stop));
-    if (distance <= 0.05) return attack(ctx, { stats: { ...ctx.stats, damage: move.damage } });
-    return ctx.player.startDash({ x: dx / length, z: dz / length }, distance, move.dashSpeed, () => {
-      attack(ctx, { stats: { ...ctx.stats, damage: move.damage } });
-    });
+
+    // The hit lands instantly, and from any side (no arc check).
+    const strike = () => {
+      const reach = ctx.stats.range + GLOBAL.playerRadius + 0.3;
+      const gap = Math.hypot(
+        ctx.opponent.root.position.x - ctx.player.root.position.x,
+        ctx.opponent.root.position.z - ctx.player.root.position.z
+      );
+      if (gap > reach) return;
+      ctx.opponent.takeDamage(move.damage, 'direct', { attackInterval: ctx.stats.attackInterval });
+      ctx.onDamage({ target: ctx.opponent, amount: move.damage, position: ctx.opponent.chestPosition() });
+      // A cosmetic swing for the animation (it deals no damage itself).
+      attack(ctx, { stats: { ...ctx.stats, damage: 0, onHit: {} }, windUp: 0.05 });
+    };
+
+    if (distance <= 0.05) {
+      strike();
+      return true;
+    }
+    return ctx.player.startDash({ x: dx / length, z: dz / length }, distance, move.dashSpeed, strike);
   });
 }
 
@@ -200,7 +223,15 @@ function interceptDash(ctx) {
     if (!started) return false;
 
     return ctx.player.startDash({ x: dirX, z: dirZ }, distance, dash.dashSpeed, () => {
-      if (distanceBetween(ctx.player, ctx.opponent) <= ctx.stats.range + GLOBAL.playerRadius) return;
+      // The hit lands instantly when the dash arrives (from any side).
+      if (distanceBetween(ctx.player, ctx.opponent) <= ctx.stats.range + GLOBAL.playerRadius + 0.3) {
+        if (ctx.player.cancelAttack) ctx.player.cancelAttack(ctx.hand);
+        ctx.opponent.takeDamage(dash.damage, 'direct', { attackInterval: ctx.stats.attackInterval });
+        ctx.onDamage({ target: ctx.opponent, amount: dash.damage, position: ctx.opponent.chestPosition() });
+        // A cosmetic swing for the animation.
+        attack(ctx, { stats: { ...ctx.stats, damage: 0, onHit: {} }, windUp: 0.05 });
+        return;
+      }
       // Missed: ram the wall. The weapon stays stuck in the impact spot and
       // the fighter rebounds back, stunned, so he has to walk back for it.
       ctx.player.root.position.x += dirX * 100;
@@ -291,7 +322,9 @@ function buryInTarget(ctx, target, projectile, { onHitStacks, onHitDuration, pul
   if (!target || !projectile) return;
   projectile.keepAlive = true;
   projectile.stickTo = target;
-  projectile.stickTimer = Infinity; // only the owner can take it out
+  // It falls out after a moment, so the owner can always get it back
+  // (before, a buried weapon vanished for the rest of the round).
+  projectile.stickTimer = GAME_CONFIG.global.stuckWeaponTime || 2;
   projectile.stickOffset = offset || 0;
   projectile.spinRate = 0;
   projectile.mesh.rotation.set(0, Math.atan2(projectile.direction.x, projectile.direction.z), 0);
@@ -337,6 +370,12 @@ function executeThrow(ctx) {
     maxDistance: length + 1,
     // Whole half-turns, so the head is forward when it arrives.
     spinRate: (exec.spinTurns * Math.PI) / flightTime,
+    // A miss: the axe lies where it fell so its owner can pick it up.
+    onLand: (projectile) => {
+      ctx.pickups.spawn(projectile.position.x, projectile.position.z, {
+        hand: ctx.hand, weaponId: ctx.weaponId, owner: ctx.player, restore: true,
+      }, ctx.player.getColor());
+    },
     resolve: (hit, projectile) => {
       hit.takeDamage(exec.damage, 'direct', { attackInterval: ctx.stats.attackInterval });
       ctx.onDamage({ target: hit, amount: exec.damage, position: hit.chestPosition() });

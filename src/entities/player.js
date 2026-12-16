@@ -1580,6 +1580,18 @@ export function createPlayer(index, spawn, input) {
     buffs.delete(name);
   }
 
+  // Abilities can cancel your own wind-up.
+  function cancelAttack(hand) {
+    if (!attacks[hand]) return false;
+    attacks[hand] = null;
+    poseHand(hand, null);
+    return true;
+  }
+
+  function clearCooldown(hand, key = 'default') {
+    cooldowns.delete(`${hand}:${key}`);
+  }
+
   function tryCooldown(hand, seconds, key = 'default') {
     const id = `${hand}:${key}`;
     if ((cooldowns.get(id) || 0) > 0) return false;
@@ -2270,6 +2282,8 @@ export function createPlayer(index, spawn, input) {
     clearBuff,
     tryCooldown,
     setCooldown,
+    cancelAttack,
+    clearCooldown,
     tryAttackCooldown,
     disarmHand,
     dropHand,
