@@ -219,6 +219,16 @@ body {
   color: #f2e6cf;
 }
 
+/* No round clock: the score takes its place, bigger. */
+.match-score.is-big {
+  font-size: 24px;
+  letter-spacing: 0.1em;
+}
+
+.match-score .score-dash {
+  color: #8d8168;
+}
+
 /* Round / KO banner */
 #round-banner {
   position: fixed;

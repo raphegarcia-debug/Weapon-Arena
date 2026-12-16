@@ -164,10 +164,20 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   roundTag.className = 'match-round';
   roundTag.textContent = 'ROUND 1';
   // The timer and round counter sit exactly between the two bars.
-  // The running score right next to the round count.
+  // The running score right next to the round count. Each number wears
+  // its fighter's health-bar color.
   const scoreTag = document.createElement('div');
   scoreTag.className = 'match-score';
-  scoreTag.textContent = '0 - 0';
+  const scoreP1 = document.createElement('span');
+  scoreP1.className = 'score-p1';
+  scoreP1.textContent = '0';
+  const scoreDash = document.createElement('span');
+  scoreDash.className = 'score-dash';
+  scoreDash.textContent = ' - ';
+  const scoreP2 = document.createElement('span');
+  scoreP2.className = 'score-p2';
+  scoreP2.textContent = '0';
+  scoreTag.append(scoreP1, scoreDash, scoreP2);
   center.append(timer, roundTag, scoreTag);
   // Between the two bars (inserted before P2's side, not after it).
   root.insertBefore(center, root.children[1]);
@@ -260,7 +270,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     // Wins are shown as a number beside the name and as the score.
     sides[index].winCount.textContent = wins > 0 ? String(wins) : '';
     sides[index].wins = wins;
-    scoreTag.textContent = (sides[0].wins || 0) + ' - ' + (sides[1].wins || 0);
+    scoreP1.textContent = String(sides[0].wins || 0);
+    scoreP2.textContent = String(sides[1].wins || 0);
   }
 
   function setRound(round) {
@@ -273,6 +284,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     // An endless fight shows no clock at all (and no round target).
     timer.style.display = timeInfinite ? 'none' : '';
     roundTag.style.display = roundsInfinite ? 'none' : '';
+    // With no clock the score gets the space and is drawn bigger.
+    scoreTag.classList.toggle('is-big', timeInfinite);
   }
 
   // Fighter name for a side, with an optional badge ("BOT", difficulty...).
@@ -294,6 +307,9 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
     const g = Math.round(((value >> 8) & 255) * 0.55);
     const b = Math.round((value & 255) * 0.55);
     side.fill.style.background = `linear-gradient(180deg, ${hex}, rgb(${r}, ${g}, ${b}))`;
+    // The score number wears the same color.
+    if (index === 0) scoreP1.style.color = hex;
+    else scoreP2.style.color = hex;
     const inverted = `rgb(${255 - ((value >> 16) & 255)}, ${255 - ((value >> 8) & 255)}, ${255 - (value & 255)})`;
     side.bonus.style.background = inverted;
     // The bonus health number next to the health value uses the same inverted color.
