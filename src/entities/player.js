@@ -369,7 +369,9 @@ export function createPlayer(index, spawn, input) {
     // A drunk potion can speed attacks up.
     const potionAttack = (buffs.get('potion:attackSpeed') || 0) > 0 ? potionOption('attackSpeed') : null;
     const potionAttackScale = potionAttack ? 1 - potionAttack.attackSpeedBonus : 1;
-    const interval = ((options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale) / attackSpeedMultiplier;
+    // A lost arm makes a 2H weapon 50% slower.
+    const amputationScale = amputations.arm && stats.hands === 2 ? 2 : 1;
+    const interval = ((options.interval || stats.attackInterval) * getAttackIntervalScale(effects) * barrierSpeed * potionAttackScale) / attackSpeedMultiplier * amputationScale;
     // Battle Fury quickens the wind-up as well.
     const furyWind = (buffs.get('fistFury') || 0) > 0 ? 1 - GAME_CONFIG.weapons.fistsAndKicks.fury.windUpBonus : 1;
     const duration = options.duration || interval;
@@ -808,6 +810,8 @@ export function createPlayer(index, spawn, input) {
     return slide.puddle && slide.timeLeft > 0;
   }
   function startDodge(opponent, axis = null) {
+    // No sliding on one leg.
+    if (amputations.leg) return false;
     if (ko || dodgeCooldown > 0 || slide.timeLeft > 0 || dash.timeLeft > 0 || !canAct(effects)) return false;
 
     const moveAxis = axis || input.getAxis(controls);
@@ -898,6 +902,10 @@ export function createPlayer(index, spawn, input) {
     auraBarrier = false;
     auraAnchor = null;
     auraForever = false;
+    // Limbs come back between rounds.
+    for (const limb of ['arm', 'leg']) clearAmputation(limb);
+    for (const blood of bloodDrops) blood.mesh.removeFromParent();
+    bloodDrops.length = 0;
     puddleMesh.visible = false;
     splashMesh.visible = false;
     iceBlock.visible = false;
@@ -1361,6 +1369,10 @@ export function createPlayer(index, spawn, input) {
       if (broom.timeLeft > 0) speed *= 1 + GAME_CONFIG.weapons.wand.broom.speedBonus;
       // Battle Fury speeds you up too.
       if ((buffs.get('fistFury') || 0) > 0) speed *= 1 + GAME_CONFIG.weapons.fistsAndKicks.fury.speedBonus;
+      // A lost leg halves your speed.
+      if (amputations.leg) speed *= 1 - GAME_CONFIG.weapons.greatsword.amputate.legSlow;
+      // The butcher's own recoil slows them too.
+      if ((buffs.get('ampSlow') || 0) > 0) speed *= 1 - GAME_CONFIG.weapons.greatsword.amputate.selfSlowAmount;
 
       // Ice floor: accelerate and keep sliding instead of stopping instantly.
       if ((buffs.get('iceFloor') || 0) > 0) {
@@ -1403,6 +1415,9 @@ export function createPlayer(index, spawn, input) {
       rig.legs.right.rotation.x = -swing;
       rig.knees.left.rotation.x = Math.max(0, -swing) * KNEE_BEND;
       rig.knees.right.rotation.x = Math.max(0, swing) * KNEE_BEND;
+
+      // Hopping on one leg.
+      if (amputations.leg) figure.position.y = Math.abs(Math.sin(walkPhase)) * 0.18;
     }
 
     // The sky bolt crackles from the wand upward, flashes, fades, then vanishes.
@@ -1472,6 +1487,32 @@ export function createPlayer(index, spawn, input) {
       for (const particle of statusParticles) particle.mesh.visible = false;
     }
 
+    // A severed limb keeps bleeding: drops stay on the floor behind them.
+    if ((amputations.arm || amputations.leg) && root.parent) {
+      bloodTrailTimer -= dt;
+      if (bloodTrailTimer <= 0) {
+        const amp = GAME_CONFIG.weapons.greatsword.amputate;
+        bloodTrailTimer = amp.bloodTrailInterval;
+        const drop = new THREE.Mesh(
+          new THREE.CircleGeometry(0.12, 8),
+          new THREE.MeshBasicMaterial({ color: 0x6a0d08, transparent: true, opacity: 0.8, depthWrite: false })
+        );
+        drop.rotation.x = -Math.PI / 2;
+        drop.position.set(root.position.x, 0.02, root.position.z);
+        root.parent.add(drop);
+        bloodDrops.push({ mesh: drop, life: amp.bloodTrailLife });
+      }
+    }
+    for (let i = bloodDrops.length - 1; i >= 0; i -= 1) {
+      const blood = bloodDrops[i];
+      blood.life -= dt;
+      blood.mesh.material.opacity = Math.max(0, blood.life / GAME_CONFIG.weapons.greatsword.amputate.bloodTrailLife) * 0.8;
+      if (blood.life <= 0) {
+        blood.mesh.removeFromParent();
+        bloodDrops.splice(i, 1);
+      }
+    }
+
     // The combo counter resets after a short pause.
     if (combo.count > 0) {
       combo.timer = Math.max(0, combo.timer - dt);
@@ -1521,6 +1562,53 @@ export function createPlayer(index, spawn, input) {
 
     return effectResult.popups;
   }
+
+  // ---- Amputation (the Greatsword's Amputate) ---------------
+  // One limb type at a time: 'arm' or 'leg', with the side it was lost on.
+  const amputations = { arm: null, leg: null };
+  const bloodDrops = [];
+  let bloodTrailTimer = 0;
+
+  // Hide a limb on the model and apply its penalties. Returns the weapon that
+  // fell with an arm (or null).
+  function applyAmputation(limb, side) {
+    if (amputations[limb]) return null;
+    amputations[limb] = side;
+    setBuff('amp:' + limb, 60); // long fallback; picking the limb up clears it
+
+    let dropped = null;
+    if (limb === 'leg') {
+      rig.legs[side].visible = false;
+      rig.knees[side].visible = false;
+    } else {
+      rig.shoulders[side].visible = false;
+      rig.elbows[side].visible = false;
+      rig.hands[side].visible = false;
+      // The weapon in that hand falls with the arm.
+      dropped = weaponIds[side];
+      disarmHand(side, 999);
+      if (weaponModels[side]) weaponModels[side].visible = false;
+    }
+    return dropped;
+  }
+
+  function clearAmputation(limb) {
+    const side = amputations[limb];
+    if (!side) return false;
+    amputations[limb] = null;
+    buffs.delete('amp:' + limb);
+    if (limb === 'leg') {
+      rig.legs[side].visible = true;
+      rig.knees[side].visible = true;
+    } else {
+      rig.shoulders[side].visible = true;
+      rig.elbows[side].visible = true;
+      rig.hands[side].visible = true;
+    }
+    return true;
+  }
+
+  const hasAmputation = (limb) => Boolean(amputations[limb]);
 
   // ---- Regular combo counter ------------------------------
   function registerComboHit() {
@@ -2213,6 +2301,9 @@ export function createPlayer(index, spawn, input) {
     registerComboHit,
     resetCombo,
     getComboCount: () => combo.count,
+    applyAmputation,
+    clearAmputation,
+    hasAmputation,
     setQualityLevel: (level) => { qualityLevel = level; },
     setHazardProvider: (fn) => { hazardProvider = fn; },
     get rangeMultiplier() { return rangeMultiplier; },
@@ -2334,7 +2425,9 @@ export function createPlayer(index, spawn, input) {
       const potionBuff = drank ? 1 + drank.damageBonus : 1;
       // Battle Fury raises it as well.
       const furyBuff = (buffs.get('fistFury') || 0) > 0 ? 1 + GAME_CONFIG.weapons.fistsAndKicks.fury.damageBonus : 1;
-      return damageMultiplier * barrierBuff * potionBuff * furyBuff;
+      // A lost arm costs half your damage.
+      const armPenalty = amputations.arm ? 1 - GAME_CONFIG.weapons.greatsword.amputate.armDamagePenalty : 1;
+      return damageMultiplier * barrierBuff * potionBuff * furyBuff * armPenalty;
     },
     set damageMultiplier(value) { damageMultiplier = value; },
     get windUpMultiplier() { return windUpMultiplier; },

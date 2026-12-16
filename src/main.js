@@ -1730,6 +1730,11 @@ function update(dt, time) {
     pickups.update(step, players, (player, data) => {
       // Thrown weapons can only be retrieved by the fighter who threw them.
       if (data.owner && data.owner !== player) return false;
+      // A severed limb goes back on its owner.
+      if (data.limb && data.owner && data.owner.clearAmputation) {
+        data.owner.clearAmputation(data.limb);
+        return true;
+      }
       // A disarmed weapon restores the dropped hands.
       if (data.restore) {
         for (const hand of data.hands || [data.hand]) player.clearBuff(`disarm:${hand}`);

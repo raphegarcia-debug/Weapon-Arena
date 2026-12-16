@@ -1170,6 +1170,50 @@ export const WEAPONS = {
       const conversion = ctx.stats.bleedConversion;
       return attack(ctx, conversion ? { meta: { bleedPortion: conversion.normal } } : {});
     },
+    onDoubleTap(ctx) {
+      // Amputate: hack off an arm or a leg (the victim keeps bleeding).
+      const amp = ctx.stats.amputate;
+      if (!amp) return false;
+      return ability(ctx, amp.cooldown, () =>
+        attack(ctx, {
+          stats: { ...ctx.stats, damage: 0, onHit: {} },
+          meta: {
+            onImpact: () => {
+              const reach = ctx.stats.range + GLOBAL.playerRadius;
+              const distance = Math.hypot(
+                ctx.opponent.root.position.x - ctx.player.root.position.x,
+                ctx.opponent.root.position.z - ctx.player.root.position.z
+              );
+              if (distance > reach) return;
+
+              const limb = Math.random() < 0.5 ? 'arm' : 'leg';
+              const side = Math.random() < 0.5 ? 'left' : 'right';
+              ctx.opponent.takeDamage(amp.damage, 'direct');
+              ctx.opponent.applyEffect('bleed', { stacks: amp.bleedStacks });
+              ctx.onDamage({ target: ctx.opponent, amount: amp.damage, position: ctx.opponent.chestPosition() });
+
+              // The limb falls off; an arm takes its weapon with it.
+              const droppedWeapon = ctx.opponent.applyAmputation
+                ? ctx.opponent.applyAmputation(limb, side)
+                : null;
+              ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
+                limb, owner: ctx.opponent, hand: side, restore: true,
+                delay: amp.limbPickupDelay,
+              }, ctx.opponent.getColor());
+              if (droppedWeapon) {
+                ctx.pickups.spawn(ctx.opponent.root.position.x, ctx.opponent.root.position.z, {
+                  hand: side, weaponId: droppedWeapon, owner: ctx.opponent, restore: true,
+                }, ctx.opponent.getColor());
+              }
+
+              // The butchering leaves the attacker dizzy and slowed.
+              ctx.player.applyControl('dizzy', amp.selfDizzy);
+              ctx.player.setBuff('ampSlow', amp.selfSlow);
+            },
+          },
+        })
+      , 'amputate');
+    },
     onHoldStart(ctx) {
       // Whirlwind: a fast 3 s spin with rapid hits, then dizzy.
       // It can't start while another swing is still winding up (that would

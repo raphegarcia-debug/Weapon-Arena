@@ -841,6 +841,16 @@ const GAME_CONFIG = {
 
     greatsword: {
       name: "Greatsword", hands: 2, category: "melee",
+      // Double-tap: Amputate - hacks off an arm or a leg.
+      amputate: {
+        name: "Amputate", cooldown: 20, damage: 6, bleedStacks: 5,
+        limbPickupDelay: 5,              // the limb can be picked up after this
+        legSlow: 0.5,                   // a lost leg: 50% slower, no sliding
+        armSpeedPenalty: 0.5,           // a lost arm with a 2H weapon: 50% slower...
+        armDamagePenalty: 0.5,          // ...and 50% less damage
+        selfDizzy: 2.5, selfSlow: 5, selfSlowAmount: 0.5,
+        bloodTrailInterval: 0.35, bloodTrailLife: 6,
+      },
       damage: 10.5, attackInterval: 1.3, range: 2.6, supportGrip: 0.15,
       // A slice of each hit becomes bleeding instead of direct damage.
       bleedConversion: { normal: 0.075, whirlwind: 0.05 },
