@@ -165,7 +165,8 @@ export function createHud(camera, { onRematch, onChangeWeapons, onCustomize, onM
   roundTag.textContent = 'ROUND 1';
   // The timer and round counter sit exactly between the two bars.
   center.append(timer, roundTag);
-  root.appendChild(center);
+  // Between the two bars (inserted before P2's side, not after it).
+  root.insertBefore(center, root.children[1]);
 
   // ---- Round banner -----------------------------------------
   const banner = document.createElement('div');
