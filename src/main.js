@@ -236,6 +236,34 @@ const audio = createAudio();
 const players = GAME_CONFIG.arena.spawns.map((spawn, index) => createPlayer(index, spawn, input));
 for (const player of players) scene.add(player.root);
 
+// F1 debug rings: one per fighter, plus a pool for hazard areas.
+const debugGroup = new THREE.Group();
+scene.add(debugGroup);
+const debugRingMaterial = new THREE.MeshBasicMaterial({ color: 0x66ff99, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+const debugPlayerRings = players.map(() => {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.44, 24), debugRingMaterial);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.06;
+  debugGroup.add(ring);
+  return ring;
+});
+const debugZonePool = Array.from({ length: 24 }, () => {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.96, 1, 32),
+    new THREE.MeshBasicMaterial({ color: 0xff5544, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.07;
+  debugGroup.add(ring);
+  return ring;
+});
+debugGroup.visible = false;
+
+// F2 training overlay (DPS meter + hit log).
+const trainingOverlay = document.createElement('div');
+trainingOverlay.id = 'training-overlay';
+document.body.appendChild(trainingOverlay);
+
 const loadouts = players.map(() => ({ left: 'swords', right: 'swords' }));
 const [first, second] = players;
 // The AI driving P2 in Player vs Bot mode (null otherwise).
@@ -279,6 +307,13 @@ const match = {
 
 // Corpses waiting for the next round.
 const pendingCorpses = [];
+
+// Debug (F1: hitboxes) and training mode (F2: dummy + DPS meter).
+let debugHitboxes = false;
+let trainingMode = false;
+let trainingDummyDir = 1;
+let trainingDummyTimer = 0;
+const trainingHits = []; // { at, amount, type }
 
 const hud = createHud(camera, {
   onRematch: () => restartMatch(),
@@ -1075,6 +1110,8 @@ function onDamage(attacker, { target, amount, position, type = 'regular' }) {
     else if (SOUND_STATUSES.includes(type)) audio.status(type);
   }
   if (amount > 0) hud.spawnDamageNumber(position, amount, null, type, comboCount);
+  // Training mode keeps a rolling log for the DPS meter.
+  if (trainingMode && amount > 0) trainingHits.push({ at: performance.now() / 1000, amount, type });
 
   // Heavy hits shake the screen and freeze the frame for a beat.
   if (type !== 'block' && amount >= 6) {
@@ -1099,6 +1136,19 @@ window.addEventListener('resize', resize);
 // Esc pauses a live round. Menus handle their own Esc while they are open.
 window.addEventListener('keydown', (event) => {
   // F4 (boss only): jump The Soul Ripper to its next phase, for testing.
+  // F1 shows hitboxes, F2 turns P2 into a training dummy.
+  if (event.code === 'F1') {
+    debugHitboxes = !debugHitboxes;
+    event.preventDefault();
+    return;
+  }
+  if (event.code === 'F2') {
+    trainingMode = !trainingMode;
+    trainingHits.length = 0;
+    hud.showBanner(trainingMode ? 'TRAINING MODE' : 'TRAINING OFF', 1.2);
+    event.preventDefault();
+    return;
+  }
   if (event.code === 'F4' && match.mode === 'boss') {
     const phases = GAME_CONFIG.boss.soulRipper.phases;
     const next = phases.find((phase) => phase.id === match.bossPhase + 1);
@@ -1479,6 +1529,9 @@ function update(dt, time) {
     return;
   }
 
+  // The training dummy doesn't fight back.
+  if (trainingMode && bot) bot.stop();
+
   // Hit pause: a brief freeze on heavy hits for impact.
   if (match.hitPause > 0) {
     match.hitPause = Math.max(0, match.hitPause - dt);
@@ -1487,7 +1540,7 @@ function update(dt, time) {
   }
 
   // The bot presses its virtual buttons through the same input system.
-  if (bot && match.state === 'fight' && match.bossRoar <= 0) bot.update(dt, players[1], players[0]);
+  if (bot && !trainingMode && match.state === 'fight' && match.bossRoar <= 0) bot.update(dt, players[1], players[0]);
   else if (bot) bot.stop();
 
   processInput();
@@ -1926,6 +1979,48 @@ function update(dt, time) {
 
   // The Reaper's domain grows from the stomp until it reaches the barrier.
   updateDomainAnim(dt);
+
+  // F1: hitbox rings over the fighters and hazard areas.
+  debugGroup.visible = debugHitboxes;
+  if (debugHitboxes) {
+    players.forEach((player, index) => {
+      debugPlayerRings[index].position.set(player.root.position.x, 0.06, player.root.position.z);
+    });
+    debugZonePool.forEach((ring, index) => {
+      const zone = zones.zones[index];
+      ring.visible = Boolean(zone);
+      if (!zone) return;
+      ring.position.set(zone.x, 0.07, zone.z);
+      ring.scale.setScalar(zone.radius);
+    });
+  }
+
+  // F2: training mode - the dummy has infinite health and walks back and
+  // forth; a live DPS meter and hit log show what your weapon does.
+  if (trainingMode) {
+    players[1].setMaxHealth(GAME_CONFIG.global.maxHealth);
+    players[1].health = players[1].maxHealth; // infinite health
+    trainingDummyTimer -= dt;
+    if (trainingDummyTimer <= 0) {
+      trainingDummyTimer = 1.5;
+      trainingDummyDir *= -1;
+    }
+    players[1].root.position.x += trainingDummyDir * 0.6 * dt;
+    players[1].root.position.x = THREE.MathUtils.clamp(
+      players[1].root.position.x,
+      -arena.bounds.halfWidth + 2,
+      arena.bounds.halfWidth - 2
+    );
+  }
+  while (trainingHits.length && performance.now() / 1000 - trainingHits[0].at > 3) trainingHits.shift();
+  const trainingDps = trainingHits.reduce((sum, hit) => sum + hit.amount, 0) / 3;
+  trainingOverlay.style.display = trainingMode ? '' : 'none';
+  if (trainingMode) {
+    trainingOverlay.textContent = 'DPS ' + trainingDps.toFixed(2) + '\n' + trainingHits
+      .slice(-10)
+      .map((hit) => hit.type.padEnd(9) + hit.amount.toFixed(2))
+      .join('\n');
+  }
 
   // Round end conditions.
   if (match.state === 'fight') {
