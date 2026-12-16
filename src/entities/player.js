@@ -1584,9 +1584,10 @@ export function createPlayer(index, spawn, input) {
       rig.shoulders[side].visible = false;
       rig.elbows[side].visible = false;
       rig.hands[side].visible = false;
-      // The weapon in that hand falls with the arm.
+      // The weapon in that hand falls with the arm. (dropHand, not
+      // disarmHand: bosses are immune to Disarm but still lose the arm.)
       dropped = weaponIds[side];
-      disarmHand(side, 999);
+      dropHand(side);
       if (weaponModels[side]) weaponModels[side].visible = false;
     }
     return dropped;

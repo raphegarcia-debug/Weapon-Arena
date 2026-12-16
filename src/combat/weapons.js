@@ -1401,7 +1401,12 @@ export const WEAPONS = {
       if (ctx.player.getCooldownFor(ctx.hand, 'cannonReload') > 0) return false;
       spawnThrow(ctx, {
         type: 'cannonball', radius: 0.16, speed: ctx.stats.projectileSpeed, meta: { wallCrack: true },
-        onDone: () => ctx.player.setCooldown(ctx.hand, ctx.stats.cooldown, 'cannonReload'),
+        // A lost arm makes the heavy cannon reload twice as slowly.
+        onDone: () => ctx.player.setCooldown(
+          ctx.hand,
+          ctx.stats.cooldown * (ctx.player.hasAmputation && ctx.player.hasAmputation('arm') ? 2 : 1),
+          'cannonReload'
+        ),
       });
       ctx.player.applyKnockback(ctx.opponent.root.position, ctx.stats.selfKnockback);
       return true;
