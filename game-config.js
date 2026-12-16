@@ -596,8 +596,8 @@ const GAME_CONFIG = {
       burnable: true,
       block: { window: 0.75, cooldown: 6 },   // double-tap guard, shield-style
       ability: {
-        name: "Lunge", cooldown: 12, dashDistance: 4, dashSpeed: 25, damage: 5.625,
-        desc: "Dash forward quickly and strike for 5.625."
+        name: "Dash", cooldown: 12, dashDistance: 4, dashSpeed: 25, damage: 11,
+        desc: "Dash forward quickly and strike for 11 damage."
       }
     },
 

@@ -1584,11 +1584,25 @@ export function createPlayer(index, spawn, input) {
       rig.shoulders[side].visible = false;
       rig.elbows[side].visible = false;
       rig.hands[side].visible = false;
-      // The weapon in that hand falls with the arm. (dropHand, not
-      // disarmHand: bosses are immune to Disarm but still lose the arm.)
-      dropped = weaponIds[side];
-      dropHand(side);
-      if (weaponModels[side]) weaponModels[side].visible = false;
+
+      const held = weaponIds[side];
+      const heldStats = held ? GAME_CONFIG.weapons[held] : null;
+      if (heldStats && heldStats.hands === 2) {
+        // A 2H weapon isn't lost: it moves to the other hand.
+        const other = side === 'left' ? 'right' : 'left';
+        const moved = { left: weaponIds.left, right: weaponIds.right };
+        moved[side] = null;
+        moved[other] = held;
+        setLoadout(moved);
+        buffs.delete('disarm:' + other);
+        dropped = null;
+      } else {
+        // The weapon in that hand falls with the arm. (dropHand, not
+        // disarmHand: bosses are immune to Disarm but still lose the arm.)
+        dropped = held;
+        dropHand(side);
+        if (weaponModels[side]) weaponModels[side].visible = false;
+      }
     }
     return dropped;
   }

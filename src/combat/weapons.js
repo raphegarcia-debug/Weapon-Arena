@@ -1935,7 +1935,7 @@ export function describeWeapon(weaponId, pairedWith = null) {
     bow: ['explosive arrow', stats.explosiveArrow ? stats.explosiveArrow.cooldown : 0],
     crossbow: ['grappling bolt', stats.rope ? stats.rope.cooldown : 0],
     meleeAxe: ['Execute', stats.ability ? stats.ability.cooldown : 0],
-    swords: ['Lunge', stats.ability ? stats.ability.cooldown : 0],
+    swords: [stats.ability ? stats.ability.name : 'Dash', stats.ability ? stats.ability.cooldown : 0],
     spikedShield: ['attack', stats.attackInterval || 0],
     iceSpear: ['Pierce Lunge', stats.ability ? stats.ability.cooldown : 0],
     chakram: ['throw', stats.throwAttack ? stats.throwAttack.cooldown : 0],
