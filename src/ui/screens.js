@@ -74,7 +74,7 @@ export function createTitleScreen(container, { onFight, onSettings } = {}) {
 }
 
 // ---- Settings (opened from the title, pause and results menus) ----
-export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality, getMusicVolume, onMusicVolume, getSoundVolume, onSoundVolume }) {
+export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQuality, onQuality, getMusicVolume, onMusicVolume, getSoundVolume, onSoundVolume, getCorpseLimit, onCorpseLimit }) {
   const root = document.createElement('div');
   root.id = 'settings-menu';
 
@@ -142,13 +142,29 @@ export function createSettingsMenu(container, { getFlashing, onToggleFlash, getQ
   const musicSlider = makeSlider('MUSIC', getMusicVolume, onMusicVolume);
   const soundSlider = makeSlider('SOUND', getSoundVolume, onSoundVolume);
 
-  actions.append(musicSlider, soundSlider, flashButton, qualityButton, closeButton);
+  // How many corpses (and permanent blood marks) may lie around.
+  const corpseChoices = [0, 1, 2, 3, 5, Infinity];
+  const corpseButton = document.createElement('button');
+  corpseButton.type = 'button';
+  corpseButton.className = 'title-button is-secondary';
+  const refreshCorpse = () => {
+    const value = getCorpseLimit();
+    corpseButton.textContent = `CORPSES: ${value === 0 ? 'NONE' : Number.isFinite(value) ? value : 'UNLIMITED'}`;
+  };
+  corpseButton.addEventListener('click', () => {
+    const next = corpseChoices[(corpseChoices.indexOf(getCorpseLimit()) + 1) % corpseChoices.length];
+    onCorpseLimit(next);
+    refreshCorpse();
+  });
+
+  actions.append(musicSlider, soundSlider, corpseButton, flashButton, qualityButton, closeButton);
   card.append(title, actions);
   root.appendChild(card);
   container.appendChild(root);
 
   function open() {
     refreshFlash();
+    refreshCorpse();
     musicSlider.refresh();
     soundSlider.refresh();
     refreshQuality();

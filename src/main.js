@@ -684,6 +684,17 @@ function applyAudioSettings() {
   audio.setVolume(soundVolume / 100);
 }
 
+// Corpse limit (0 = none): corpses and permanent blood share it.
+let corpseLimit = Number(loadSaved('corpseLimit', '3'));
+if (!(corpseLimit >= 0)) corpseLimit = 3;
+corpses.setLimit(corpseLimit);
+function setCorpseLimit(value) {
+  corpseLimit = value;
+  // Infinity can't be JSON-encoded, so store it as text.
+  saveSaved('corpseLimit', String(value));
+  corpses.setLimit(value);
+}
+
 const settingsMenu = createSettingsMenu(document.body, {
   getFlashing: () => flashingEnabled,
   onToggleFlash: (value) => setFlashing(value),
@@ -693,6 +704,8 @@ const settingsMenu = createSettingsMenu(document.body, {
   onMusicVolume: (value) => { musicVolume = value; applyAudioSettings(); },
   getSoundVolume: () => soundVolume,
   onSoundVolume: (value) => { soundVolume = value; applyAudioSettings(); },
+  getCorpseLimit: () => corpseLimit,
+  onCorpseLimit: (value) => setCorpseLimit(value),
 });
 
 // On-screen pause button (left side). It freezes the fight and players, the
@@ -727,6 +740,9 @@ function resetRound(bannerText) {
   // The fighters can see the hazards (Battle Fury auto-dodges them).
   players[0].setHazardProvider(() => hazards.getDangerZones());
   players[1].setHazardProvider(() => hazards.getDangerZones());
+  // Permanent blood counts toward the corpse limit.
+  players[0].setDebrisSink((remove) => corpses.addExtra(remove));
+  players[1].setDebrisSink((remove) => corpses.addExtra(remove));
   // A randomized map is re-picked every round (boss arenas are fixed).
   if (randomMap && match.mode !== 'boss') applyMap(resolveMap('random'));
   // A fighter who picked the RANDOM option gets new weapons every round.

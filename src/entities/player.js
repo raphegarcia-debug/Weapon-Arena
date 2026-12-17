@@ -1500,16 +1500,17 @@ export function createPlayer(index, spawn, input) {
         drop.rotation.x = -Math.PI / 2;
         drop.position.set(root.position.x, 0.02, root.position.z);
         root.parent.add(drop);
-        bloodDrops.push({ mesh: drop, life: amp.bloodTrailLife });
-      }
-    }
-    for (let i = bloodDrops.length - 1; i >= 0; i -= 1) {
-      const blood = bloodDrops[i];
-      blood.life -= dt;
-      blood.mesh.material.opacity = Math.max(0, blood.life / GAME_CONFIG.weapons.greatsword.amputate.bloodTrailLife) * 0.8;
-      if (blood.life <= 0) {
-        blood.mesh.removeFromParent();
-        bloodDrops.splice(i, 1);
+        const record = { mesh: drop };
+        bloodDrops.push(record);
+        // Permanent blood: it counts toward the corpse/debris limit instead
+        // of fading away (the oldest mark is removed when over the limit).
+        if (debrisSink) {
+          debrisSink(() => {
+            drop.removeFromParent();
+            const index = bloodDrops.indexOf(record);
+            if (index !== -1) bloodDrops.splice(index, 1);
+          });
+        }
       }
     }
 
@@ -1567,6 +1568,8 @@ export function createPlayer(index, spawn, input) {
   // One limb type at a time: 'arm' or 'leg', with the side it was lost on.
   const amputations = { arm: null, leg: null };
   const bloodDrops = [];
+  // Where permanent blood registers so it counts toward the corpse limit.
+  let debrisSink = null;
   let bloodTrailTimer = 0;
 
   // Hide a limb on the model and apply its penalties. Returns the weapon that
@@ -2330,6 +2333,7 @@ export function createPlayer(index, spawn, input) {
     hasAmputation,
     setQualityLevel: (level) => { qualityLevel = level; },
     setHazardProvider: (fn) => { hazardProvider = fn; },
+    setDebrisSink: (fn) => { debrisSink = fn; },
     get rangeMultiplier() { return rangeMultiplier; },
     set rangeMultiplier(value) { rangeMultiplier = value; },
     getWeaponModel: (hand) => weaponModels[hand],

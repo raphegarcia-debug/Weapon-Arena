@@ -27,11 +27,16 @@ export function createCorpseSystem(scene) {
   const group = new THREE.Group();
   scene.add(group);
   const corpses = [];
+  // Everything permanent on the floor, in creation order (corpses and blood).
+  const debris = [];
+  let limit = Infinity; // main sets it from the settings
 
   // look: the loser's resolved cosmetic look, so the corpse matches the avatar.
   // outlineColor: marker color when both fighters look the same, else null.
   // scale: the fighter's size (bosses are bigger than players).
   function spawn(x, z, look, outlineColor = null, scale = 1) {
+    // A limit of 0 means no corpses at all.
+    if (limit <= 0) return;
     const node = new THREE.Group();
     node.position.set(x, 0, z);
 
@@ -59,7 +64,42 @@ export function createCorpseSystem(scene) {
     }
 
     group.add(node);
-    corpses.push({ node, blood: bloodGroup, vx: 0, vz: 0 });
+    const entry = { node, blood: bloodGroup, vx: 0, vz: 0 };
+    corpses.push(entry);
+    // Corpses and permanent blood share one limit: the oldest goes first.
+    debris.push({
+      remove: () => {
+        const index = corpses.indexOf(entry);
+        if (index === -1) return;
+        corpses.splice(index, 1);
+        group.remove(entry.node);
+        group.remove(entry.blood);
+        entry.node.traverse((child) => {
+          if (child.isMesh) { child.geometry.dispose(); child.material.dispose(); }
+        });
+        entry.blood.traverse((child) => {
+          if (child.isMesh) { child.geometry.dispose(); child.material.dispose(); }
+        });
+      },
+    });
+    trimDebris();
+  }
+
+  // How many corpses / permanent blood marks may exist (0 = none).
+  function setLimit(value) {
+    limit = Math.max(0, value);
+    trimDebris();
+  }
+
+  // Extra permanent debris (the amputation blood) counts toward the same limit.
+  function addExtra(removeFn) {
+    if (limit <= 0) { removeFn(); return; }
+    debris.push({ remove: removeFn });
+    trimDebris();
+  }
+
+  function trimDebris() {
+    while (debris.length > limit) debris.shift().remove();
   }
 
   function update(dt, players, bounds) {
@@ -98,24 +138,10 @@ export function createCorpseSystem(scene) {
   }
 
   function clear() {
-    for (const corpse of corpses) {
-      group.remove(corpse.node);
-      group.remove(corpse.blood);
-      corpse.node.traverse((child) => {
-        if (child.isMesh) {
-          child.geometry.dispose();
-          child.material.dispose();
-        }
-      });
-      corpse.blood.traverse((child) => {
-        if (child.isMesh) {
-          child.geometry.dispose();
-          child.material.dispose();
-        }
-      });
-    }
+    for (const item of debris) item.remove();
+    debris.length = 0;
     corpses.length = 0;
   }
 
-  return { spawn, update, clear, corpses };
+  return { spawn, update, clear, setLimit, addExtra, corpses };
 }
