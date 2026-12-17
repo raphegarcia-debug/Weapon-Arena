@@ -1311,7 +1311,9 @@ body {
 /* Narrow screens: shrink the side panels so the previews stay visible. */
 @media (max-width: 900px) {
   .cz-player { width: 40vw; padding: 8px; }
-  .cz-footer { display: none; }
+  /* Keep the Back button on phones; only the hint text is hidden. */
+  .cz-footer span { display: none; }
+  .cz-footer { justify-content: center; }
   .cz-row { font-size: 11px; grid-template-columns: 1fr 18px minmax(70px, auto) 18px; }
 }
 
@@ -1357,6 +1359,30 @@ body {
   flex-direction: column;
   gap: 10px;
   margin-top: 22px;
+}
+
+/* Phone ✕ back buttons for the customize and weapon screens */
+.cz-close-x,
+.ws-close-x {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  z-index: 5;
+  width: 42px;
+  height: 42px;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--gold);
+  background: rgba(20, 16, 12, 0.82);
+  border: 1px solid rgba(201, 162, 90, 0.5);
+  border-radius: 8px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.cz-close-x:hover,
+.ws-close-x:hover {
+  background: rgba(201, 162, 90, 0.25);
 }
 
 /* Fullscreen symbol in the corner of every menu */

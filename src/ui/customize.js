@@ -99,6 +99,19 @@ export function createCustomizeScreen(container, { preview, onDone, onBack }) {
 
   container.appendChild(root);
 
+  // A visible ✕ for phones (Esc isn't available there).
+  const closeX = document.createElement('button');
+  closeX.type = 'button';
+  closeX.className = 'cz-close-x';
+  closeX.textContent = '\u2715';
+  closeX.title = 'Back';
+  closeX.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    close();
+    if (onBack) onBack();
+  });
+  root.appendChild(closeX);
+
   // ---- Per-player state -------------------------------------
   const states = [0, 1].map(() => ({ look: {}, cursor: 0, ready: false }));
   const views = [];

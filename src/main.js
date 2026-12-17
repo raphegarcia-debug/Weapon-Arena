@@ -767,6 +767,8 @@ function resetRound(bannerText) {
       input.configureHand(index, hand, { hasDoubleTap: Boolean(WEAPONS[weaponId] && WEAPONS[weaponId].onDoubleTap) });
     }
   }
+  // One attack button for 2H, two for 1H (the loadout can change every round).
+  touchControls?.setLoadouts(loadouts);
 
   // Player vs Bot / Boss: the AI takes over P2 for this round.
   if (bossMode) {

@@ -83,6 +83,19 @@ export function createWeaponSelect(container, { onStart, onBack }) {
 
   container.appendChild(root);
 
+  // A visible ✕ for phones (Esc isn't available there).
+  const closeX = document.createElement('button');
+  closeX.type = 'button';
+  closeX.className = 'ws-close-x';
+  closeX.textContent = '\u2715';
+  closeX.title = 'Back';
+  closeX.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    close();
+    if (onBack) onBack();
+  });
+  root.appendChild(closeX);
+
   // ---- Per-player state -------------------------------------
   const states = [0, 1].map(() => ({
     mode: '1H', // 1H = weapon per hand, 2H = one weapon in both hands
